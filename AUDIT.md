@@ -483,7 +483,9 @@ upstream. Fork ini hanya menambal satu dependency dan menambah perkakas audit.
 
 ## 9. Bukti build (GitHub Actions)
 
-Run terbaru: **`51104833041`** (commit `3eb45eb`) — **success**, seluruh job yang dijalankan hijau.
+Run terbaru yang memuat perubahan kode: **`51104833041`** (commit `3eb45eb`) — **success**,
+seluruh job yang dijalankan hijau. Ujung branch pada `282990e` juga hijau (run `51108179295`,
+seluruh job sama); commit sesudahnya hanya mengubah `AUDIT.md` ini.
 
 | Job | Hasil | Isi |
 |-----|-------|-----|
