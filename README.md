@@ -134,6 +134,24 @@ Community themes live on [themes.aerimusic.app](https://themes.aerimusic.app), w
 
 ## Installation
 
+> **This fork (`Putra1996/YMusik`) publishes its own builds:** see
+> [releases/latest](https://github.com/Putra1996/YMusik/releases/latest). They are upstream 0.5.x
+> with the fixes in [AUDIT.md](AUDIT.md) — QuickJS with the memory-safety fixes, an updater that
+> refuses release assets without a digest, a Chromecast certificate pin, and no `lock().unwrap()`
+> in the player, stream and transfer code — and the app updates itself from **this** repository,
+> not from upstream, so those fixes stay. What's published here:
+>
+> | File | For |
+> |---|---|
+> | `aeri_<version>_amd64.deb` | Debian/Ubuntu: `sudo apt install ./aeri_<version>_amd64.deb` |
+> | `aeri-<version>-linux-x86_64.tar.gz` | Linux, data in the usual folders |
+> | `aeri-portable-<version>-linux-x86_64.tar.gz` | Linux portable, data next to the binary |
+> | `aeri-portable-<version>-windows-x86_64.zip` | Windows portable |
+>
+> The Windows installer (`aeri-setup-*.exe`), AppImage, RPM, pacman and macOS builds are not built
+> here — use the portable `.zip` on Windows, and the instructions further down to build the rest
+> from source. Nothing is code-signed, so SmartScreen and Gatekeeper will warn.
+
 Downloads for every platform are on the [latest release](https://github.com/grapedjuice/ytm-rs/releases/latest). Once installed, Aeri keeps itself up to date; you can turn this off, or switch to nightly builds, in **Settings › About › Updates**.
 
 File names below start with `aeri`. Each file is also there under the app's old name, starting with `ytm-rs`, so that older versions can update; the two are the same. Releases from before the rename have only the old names.

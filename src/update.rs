@@ -60,9 +60,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
-const ALL_RELEASES: &str = "https://api.github.com/repos/grapedjuice/ytm-rs/releases";
-const BY_TAG: &str = "https://api.github.com/repos/grapedjuice/ytm-rs/releases/tags/v";
-pub const RELEASES: &str = "https://github.com/grapedjuice/ytm-rs/releases";
+// A fork updates from itself: taking upstream's releases would put back what this fork fixed.
+const ALL_RELEASES: &str = "https://api.github.com/repos/Putra1996/YMusik/releases";
+const BY_TAG: &str = "https://api.github.com/repos/Putra1996/YMusik/releases/tags/v";
+pub const RELEASES: &str = "https://github.com/Putra1996/YMusik/releases";
 
 /// The first argument of the staged helper (see [`apply_main`]).
 const APPLY_FLAG: &str = "--apply-update";
