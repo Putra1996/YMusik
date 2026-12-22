@@ -22,11 +22,12 @@ dicatat di sini sesuai syarat lisensi.
 | T-5 | `directories` 6.0.0 unmaintained (RUSTSEC-2020-0054), dipakai langsung di 5 tempat | Rendah | **Diperbaiki** (modul `src/paths.rs`, crate dilepas) |
 | T-6 | `SECURITY.md` masih menyebut 0.3.x sebagai versi yang didukung, padahal aplikasi 0.5.0 | Rendah | **Diperbaiki** |
 | T-7 | CI Advisories upstream gagal pada commit target — persis karena K-1 | — | **Terjelaskan** |
-| R-1 | 179 pemakaian `unsafe`, 1.402 `unwrap`/`expect`/`panic!` di luar test di `src/` | Catatan | Sebagian wajar (FFI Win32/CoreGraphics, mutex); dijaga ratchet `tools/panics.py` |
-| T-8 | Kode room Jam 6 karakter (31⁶ ≈ 887 juta) dan percobaan gabung tidak dibatasi per-IP | Sedang | Dilaporkan (perlu ubah klien + server + tautan lama) |
-| T-9 | Judul/artis/album/durasi lagu dikirim ke `lyrics.aerimusic.app`; ada JWT tersimpan | Rendah (privasi) | Dilaporkan, bisa dimatikan (`YTM_LYRICS_SERVER=off`) |
-| T-10 | 127 `lock().unwrap()` di `backend.rs`: satu panik = mutex poisoned untuk semua thread | Sedang | Dilaporkan; ratchet mencegah bertambah |
+| R-1 | 179 pemakaian `unsafe`, **1.275** `unwrap`/`expect`/`panic!` di luar test di `src/` | Catatan | Turun dari 1.402; dijaga ratchet `tools/panics.py` |
+| T-8 | Kode room Jam 6 karakter (31⁶ ≈ 887 juta) dan percobaan gabung tidak dibatasi per-IP | Sedang | Dilaporkan; perbaikan di luar kode (rate limit Cloudflare), didokumentasikan |
+| T-9 | Judul/artis/album/durasi lagu dikirim ke `lyrics.aerimusic.app`; ada JWT tersimpan | Rendah (privasi) | **Didokumentasikan** di README, bisa dimatikan (`YTM_LYRICS_SERVER=off`) |
+| T-10 | 127 `lock().unwrap()` di `backend.rs`: satu panik = mutex poisoned untuk semua thread | Sedang | **Diperbaiki** (127 → `unwrap_or_else(into_inner)`) |
 | T-11 | Id anggota Jam dibuat dengan `js_sys::Math::random()` (bukan CSPRNG) | Rendah | Dilaporkan |
+| T-12 | `xdg-open` menerima target apa adanya, termasuk yang berawalan `-` | Rendah | **Diperbaiki** (`openable()`) |
 
 Kesimpulan singkat: satu masalah keamanan nyata dan **dapat dieksploitasi** (K-1) sudah ditambal,
 dua temuan lain (T-2, T-5) sudah dikerjakan sampai ada test-nya, dan sisanya pekerjaan yang perlu
@@ -262,10 +263,20 @@ pembatasan percobaan gabung**: tidak per IP, tidak per room. Dengan ~1.000 room 
 yang menembak, katakanlah, 10 permintaan/detik akan masuk ke salah satu room dalam hitungan jam, lalu
 mendengar apa yang diputar di sana.
 
-Ini tidak saya ubah karena perbaikannya menyentuh tiga hal sekaligus: panjang kode di klien
-(`src/jam.rs` `CODE_LEN`), validasi di server, dan tautan `jam.aerimusic.app/XXXXXX` yang sudah
-tersebar. Arah yang benar: 8 karakter (31⁸ ≈ 852 miliar) atau pembatas percobaan per IP di Worker.
-Sampai itu dikerjakan, room Jam harus dianggap "bisa ditemukan orang", bukan rahasia.
+**Rekomendasi "perpanjang jadi 8 karakter" saya batalkan sendiri setelah membaca kliennya.**
+`src/jam.rs` `normalize_code()` menerima kode Morphe Music, `JM` + 6 karakter (`JMAB-C234`), jadi
+kode 6 karakter itu **format bersama dengan aplikasi lain**, bukan pilihan bebas fork ini:
+memperpanjangnya berarti kode Aeri tidak bisa dipakai di Morphe dan sebaliknya. Yang tersisa
+sebagai perbaikan nyata adalah pembatasan percobaan, dan itu di luar kode aplikasi: satu aturan
+**Cloudflare Rate Limiting** pada path `/jam/*` (misalnya 20 percobaan per menit per IP, aksi
+*block* 1 menit) di zone `aerimusic.app`, atau `[[unsafe.bindings]]` `ratelimit` di
+`wrangler.jsonc` kalau mau di dalam Worker. Untuk fork ini, langkah itu tidak saya pasang karena
+tidak bisa diuji dari sini (butuh akun Cloudflare) dan `wrangler.jsonc` sengaja tidak saya ubah
+supaya deploy fork tidak menabrak domain upstream.
+
+Yang sudah dikerjakan untuk T-8: dokumentasi. `server/README.md` sudah menyebut kode 6 karakter
+sebagai bagian protokol; `README.md` sekarang menyebutkan terus terang bahwa room bukan rahasia.
+Sampai pembatasan percobaan dipasang, room Jam harus dianggap "bisa ditemukan orang".
 
 ### T-9 (Rendah, privasi, dilaporkan): metadata lagu ke server lirik pihak ketiga
 
@@ -280,15 +291,33 @@ README bahwa lirik memakai layanan pihak ketiga dan cara mematikannya; jangan di
 karena itu fitur utama ("Better Lyrics"). Tidak ada masalah keamanan di sini: rute dan token hanya
 dikirim ke base URL yang dikonfigurasi, bukan ke host yang datang dari respons.
 
-### T-10 (Sedang, dilaporkan): satu panik di `backend.rs` menjatuhkan semuanya
+### T-10 (Sedang) — diperbaiki: satu panik di `backend.rs` tidak lagi menjatuhkan semuanya
 
-127 dari 389 titik panik `backend.rs` adalah `lock().unwrap()` pada `Mutex` bersama. Kalau satu
-thread panik saat memegang lock, mutex-nya poisoned dan seluruh thread lain ikut panik di
-`lock().unwrap()` yang sama — pemutar musik yang mestinya hanya kehilangan satu halaman menjadi
-mati. Perbaikan yang benar adalah `lock().unwrap_or_else(|e| e.into_inner())` (data state tetap
-konsisten karena semuanya nilai sederhana) atau `parking_lot` yang tidak punya poisoning, tapi itu
-ratusan titik dan tidak bisa dibuktikan tanpa menjalankan aplikasinya — jadi dicatat, bukan
-ditambal. Untuk sekarang yang dijaga adalah agar tidak bertambah (R-1, `tools/panics.py`).
+127 dari 389 titik panik `backend.rs` adalah `lock().unwrap()` pada `std::sync::Mutex` bersama.
+Kalau satu thread panik saat memegang lock, mutex-nya *poisoned* dan setiap `lock().unwrap()`
+berikutnya ikut panik — satu bug di satu halaman menjatuhkan seluruh pemutar, bukan satu fitur.
+
+**Perbaikan.** Ke-127 tempat itu sekarang `lock().unwrap_or_else(|e| e.into_inner())`: lock yang
+poisoned tetap dipakai, karena yang dijaga semuanya nilai sederhana (`Option`, `HashMap`, nomor
+generasi) yang tidak bisa setengah jadi. Efeknya juga kelihatan di ratchet: total titik panik
+turun dari **1.402 → 1.275** di 80 file, dan `tools/panics.json` diperbarui ke angka baru.
+Perubahan ini mekanis dan seragam (127 baris, satu pola), jadi yang membuktikannya adalah
+`cargo test --locked` (1.943 test) + `clippy -D warnings` di Linux dan Windows.
+
+Sisa yang **belum**: pola yang sama ada 33 kali di `stream.rs`, 29 di `transfer/mod.rs`, 26 di
+`audio.rs`, 23 di `sing/source.rs`, 22 di `images.rs` — file-file itu lebih dekat ke audio realtime
+dan jaringan, jadi dikerjakan terpisah dengan kesempatan menjalankan aplikasinya, bukan disapu
+sekaligus di sini.
+
+### T-12 (Rendah) — diperbaiki: target `xdg-open` bisa berbentuk opsi
+
+`src/open.rs` menyerahkan URL/berkas dari `ctx.open_url` (hyperlink di lirik, tema, dsb.) ke
+`xdg-open` apa adanya, dan `xdg-open` tidak mengenal `--` sebagai pemisah — jadi target yang
+dimulai `-` (`--help`, `-n`) akan dibaca sebagai opsi, bukan sebagai berkas. Sekarang ada
+`openable()`: target kosong atau berawalan `-` ditolak (`InvalidInput`) dan hanya dicatat di log;
+`DrainLinks` hanya melewati, aplikasi tetap jalan. Ada test-nya (`an_option_is_not_handed_to_the_opener`).
+Di Windows/macOS jalur ini tidak dipakai (eframe yang membuka link), jadi tidak ada yang berubah
+di sana.
 
 ### T-11 (Rendah, dilaporkan): id anggota Jam dari PRNG non-kriptografis
 
@@ -303,13 +332,13 @@ nanti id dipakai untuk hal lain: pakai `crypto.getRandomValues` (lewat `web_sys`
 `deeplink.rs` 12, `shader.rs`, `media/thumbbar.rs`, `macos.rs`, `occluded.rs`), hampir semuanya FFI
 Win32/CoreGraphics/Skia dan pemanggilan mentah `qjs::`.
 
-Untuk panik, angkanya sekarang dihitung, bukan dikira-kira: **1.402** `unwrap`/`expect`/`panic!`/
-`unreachable!`/`todo!` di kode non-test `src/`, di 80 file. Terbanyak `backend.rs` 389,
-`ui/lists.rs` 112, `ytdlp.rs` 108, `appicon.rs` 101. Yang paling berbahaya bukan jumlahnya,
-melainkan bentuknya: **127** di antaranya `lock().unwrap()`, dan sebagian besar ada di `backend.rs`.
-Satu thread yang panik saat memegang mutex membuat mutex itu *poisoned*, dan setiap
-`lock().unwrap()` berikutnya ikut panik — satu bug di satu tempat menjatuhkan seluruh aplikasi,
-bukan satu fitur.
+Untuk panik, angkanya sekarang dihitung, bukan dikira-kira: **1.275** `unwrap`/`expect`/`panic!`/
+`unreachable!`/`todo!` di kode non-test `src/`, di 80 file (turun dari 1.402 setelah T-10).
+Terbanyak `ui/lists.rs` 112, `ytdlp.rs` 108, `appicon.rs` 101, `backend.rs` 262 (dari 389). Yang paling berbahaya bukan jumlahnya,
+melainkan bentuknya: ratusan di antaranya `lock().unwrap()`. Satu thread yang panik saat memegang
+mutex membuat mutex itu *poisoned*, dan setiap `lock().unwrap()` berikutnya ikut panik — satu bug di
+satu tempat menjatuhkan seluruh aplikasi, bukan satu fitur. Yang di `backend.rs` sudah dibereskan
+(T-10); `stream.rs`, `audio.rs`, `transfer/mod.rs` dan `images.rs` belum.
 
 `clippy::unwrap_used`/`expect_used` sebagai `warn` (rencana awal §7) **tidak bisa dipakai** di repo
 ini: keduanya lint `restriction`, jadi menyalakannya di 1.402 titik membuat `cargo clippy -D
@@ -345,10 +374,13 @@ $ python3 tools/advisories.py Cargo.lock /tmp/advisory-db
   baris rusak dilewati).
 - `safe_member()` (T-2 arsip) diuji standalone: **1 test, 18 bentuk nama**, termasuk `../x`,
   `..\x`, `/etc/…`, `C:\…`, `\\server\share\…`, dan nama yang hanya *mirip* (`..a`, `a..`).
-- `python3 tools/panics.py --check` di mesin ini: **1.402 titik panik di 80 file, tidak ada yang
-  bertambah**. Ratchet-nya diuji dengan menambahkan satu `.unwrap()` ke `src/lyrics.rs`: skrip
-  keluar 1 dengan anotasi `::error file=src/lyrics.rs,title=panic policy::22 -> 23`; setelah
-  dikembalikan, keluar 0.
+- `python3 tools/panics.py --check` di mesin ini: **1.275 titik panik di 80 file, tidak ada yang
+  bertambah** (setelah T-10 menurunkan 127 `lock().unwrap()` di `backend.rs`). Ratchet-nya diuji
+  dengan menambahkan satu `.unwrap()` ke `src/lyrics.rs`: skrip keluar 1 dengan anotasi
+  `::error file=src/lyrics.rs,title=panic policy::22 -> 23`; setelah dikembalikan, keluar 0.
+- Penggantian 127 titik T-10 diperiksa mesin: pola `.lock().unwrap()` yang tersisa di `backend.rs`
+  **0** (`grep`), dan satu-satunya `try_lock().unwrap()` yang tertinggal sengaja dibiarkan karena
+  artinya beda (kegagalan mengambil lock di situ memang sinyal, bukan keracunan).
 
 ### 5.1 Bagian yang sudah diaudit dan tidak ditemukan masalah
 
@@ -449,14 +481,21 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
 
 Yang tersisa, berurutan menurut nilai:
 
-8. **T-8**: kode room Jam 8 karakter atau pembatas percobaan per IP di Worker (klien + server +
-   tautan lama, jadi satu paket tersendiri).
-9. **T-10**: ganti `lock().unwrap()` di `backend.rs` dengan `unwrap_or_else(|e| e.into_inner())`,
-   file per file, dengan build CI sebagai penjaga.
-10. **T-9**: satu paragraf di README soal server lirik pihak ketiga dan cara mematikannya.
-11. `src/link.rs` dan `src/open.rs`: validasi URL yang dibuka dari luar aplikasi.
-12. Uji casting dengan perangkat sungguhan (T-1), dan `cargo test` untuk `src/server` (Worker)
-    yang saat ini tidak punya test otomatis.
+8. **T-8**: aturan Cloudflare Rate Limiting pada `/jam/*` (atau binding `ratelimit` di
+   `wrangler.jsonc`) — di luar kode aplikasi, jadi harus dipasang saat deploy. Panjang kode
+   **tidak** diubah (interop Morphe, lihat T-8).
+9. ~~**T-10**: `lock().unwrap()` di `backend.rs`.~~ Selesai. Lanjutan: pola yang sama di
+   `stream.rs` (33), `transfer/mod.rs` (29), `audio.rs` (26), `sing/source.rs` (23), `images.rs` (22).
+10. ~~**T-9**: catatan di README.~~ Selesai.
+11. ~~`src/open.rs`: target yang dibuka dari luar aplikasi.~~ Selesai (T-12). `src/link.rs`
+    ternyata hanya *parser*: hanya `http`/`https`, host dari daftar tetap, id divalidasi, dan
+    tidak ada URL yang diteruskan ke pembuka/`Command` — jadi tidak ada yang perlu ditambal.
+    Sisa: `src/translate.rs`.
+12. ~~Relay Jam tidak pernah dikompilasi di CI.~~ Job **Jam relay (worker)** ditambahkan:
+    `cargo check --locked --target wasm32-unknown-unknown` untuk `server/` dan untuk
+    `server/smoke/`. Uji asap end-to-end (`server/smoke`, butuh `wrangler dev`) masih manual.
+13. Uji casting dengan perangkat Cast sungguhan (T-1), dan baca `backend.rs`/`ytm.rs`
+    baris-per-baris.
 
 ## 8. Perubahan pada repo ini
 
@@ -467,13 +506,16 @@ Yang tersisa, berurutan menurut nilai:
 | `Cargo.lock` | Tiga entri `rquickjs*` ke 0.15.0 dengan checksum resmi dari index crates.io; entri `directories` dipangkas (T-5). |
 | `src/paths.rs` | **Baru.** Data dir + folder musik per platform, pengganti `directories` (T-5), dengan test. |
 | `src/certpin.rs` | **Baru.** Pin sertifikat speaker Cast per alamat IP (T-1): `verdict`/`load`/`save`, hanya std, dengan 4 test. |
+| `src/backend.rs` | 127 `lock().unwrap()` → `unwrap_or_else(|e| e.into_inner())`: mutex yang poisoned tidak lagi menjatuhkan seluruh aplikasi (T-10). |
+| `src/open.rs` | `openable()`: target untuk `xdg-open` yang kosong atau berawalan `-` ditolak, dengan test (T-12). |
+| `README.md` | Catatan privasi: lirik lewat `lyrics.aerimusic.app` (dan cara mematikannya), serta room Jam bukan rahasia (T-9, T-8). |
 | `src/chromecast.rs` | `pin()` setelah handshake TLS: sertifikat speaker di-SHA-256 dan dibandingkan dengan yang dicatat; yang berbeda ditolak (T-1). `YTM_CAST_CERTS=off` untuk mematikan. |
 | `src/update.rs` | Rilis tanpa digest tidak diunduh dan tidak dipasang; dev hook `YTM_UPDATE_ALLOW_UNVERIFIED` (T-2). Isi arsip dibaca dulu dan setiap nama wajib lolos `safe_member()` sebelum `tar -xf`; perintah `tar` disatukan di `tar_command()` (T-2 lanjutan). Dua test baru. |
 | `src/main.rs`, `src/vault.rs`, `src/downloads.rs`, `src/transfer/mod.rs`, `src/transfer/spotify.rs` | Memakai `paths::data_dir()` / `paths::audio_dir()` (T-5). |
 | `SECURITY.md` | Versi didukung 0.5.x, kanal pelaporan milik fork ini (T-6). |
 | `tools/advisories.py` | **Baru.** Pengecek advisory tanpa cargo/network ke crates.io, dengan daftar `IGNORED` beralasan. |
-| `tools/panics.py`, `tools/panics.json` | **Baru.** Ratchet titik panik per file: gagal kalau ada file yang jumlahnya naik, dengan anotasi `::error`. Baseline 1.402 di 80 file (R-1). |
-| `.github/workflows/build.yml` | **Baru.** Langkah "Panic policy" (tanpa cargo, jalan lebih dulu) + test + clippy (dengan anotasi `::error`) + cek advisory + build Linux/Windows (macOS tidak memblokir), artifact, dan rilis otomatis saat tag `v*`. |
+| `tools/panics.py`, `tools/panics.json` | **Baru.** Ratchet titik panik per file: gagal kalau ada file yang jumlahnya naik, dengan anotasi `::error`. Baseline 1.275 di 80 file (R-1). |
+| `.github/workflows/build.yml` | **Baru.** Langkah "Panic policy" (tanpa cargo, jalan lebih dulu) + test + clippy (dengan anotasi `::error`) + cek advisory + job **worker** (`cargo check` relay Jam untuk wasm32 dan uji asapnya) + build Linux/Windows (macOS tidak memblokir), artifact, dan rilis otomatis saat tag `v*`. |
 | `.github/workflows/advisories.yml` | Ditulis ulang memakai `tools/advisories.py` (harian + saat dependency berubah). |
 | `.github/workflows/release.yml`, `pages.yml`, `tests.yml`, `pr-labels.yml` | Dihapus. `release.yml` upstream membuat rilis nightly harian dan butuh secret `LASTFM_*`; `pages.yml` men-deploy website yang gambarnya tidak ikut; `tests.yml` digantikan `build.yml`; `pr-labels.yml` memakai `pull_request_target` dengan izin tulis yang tidak diperlukan di fork ini. |
 | `AUDIT.md` | **Baru.** Dokumen ini. |
@@ -483,15 +525,15 @@ upstream. Fork ini hanya menambal satu dependency dan menambah perkakas audit.
 
 ## 9. Bukti build (GitHub Actions)
 
-Run terbaru yang memuat perubahan kode: **`51104833041`** (commit `3eb45eb`) — **success**,
-seluruh job yang dijalankan hijau. Ujung branch pada `282990e` juga hijau (run `51108179295`,
-seluruh job sama); commit sesudahnya hanya mengubah `AUDIT.md` ini.
+Run terbaru: **`51113260959`** (commit `e5b9ded`) — **success**, seluruh job yang dijalankan hijau,
+termasuk job baru **Jam relay (worker)**.
 
 | Job | Hasil | Isi |
 |-----|-------|-----|
-| Test and clippy | ✅ | langkah **Panic policy** (`tools/panics.py`, 1.402 titik panik di 80 file, tidak ada yang naik), lalu `cargo test --locked` — termasuk test baru `certpin` (4) dan `an_archive_with_a_way_out_of_its_folder_is_refused` — lalu `cargo clippy --locked --all-targets -- -D warnings` |
+| Test and clippy | ✅ | langkah **Panic policy** (`tools/panics.py`, 1.275 titik panik di 80 file, tidak ada yang naik), lalu `cargo test --locked` — termasuk test baru `certpin` (4) dan `an_archive_with_a_way_out_of_its_folder_is_refused` — lalu `cargo clippy --locked --all-targets -- -D warnings` |
 | Linux | ✅ | 73 MB: `aeri-0.5.0-linux-x86_64.tar.gz`, portable, `aeri_0.5.0_amd64.deb` |
 | Windows | ✅ | 23 MB: `aeri-portable-0.5.0-windows-x86_64.zip`; ini yang mengompilasi `paths::data_dir`, `certpin` dan `tar_command()` versi Windows (`System32\tar.exe`) |
+| Jam relay (worker) | ✅ | **baru:** `cargo check --locked --target wasm32-unknown-unknown` untuk `server/` dan untuk `server/smoke/` — relay Jam sekarang ikut diperiksa setiap push |
 | RustSec advisories | ✅ | 0 vulnerability, 22 advisory diabaikan beralasan |
 | macOS | ⏭️ dilewati (bukan bagian run harian) | runner macOS di repo ini dibatalkan sebelum mulai, jadi job-nya hanya jalan saat tag / `workflow_dispatch` dan tidak menahan job lain |
 
@@ -505,6 +547,8 @@ Riwayat run yang membentuk hasil ini:
 | `51099167537` | `f514c29` | ✅ | T-2 (digest) + T-5 (paths) terbukti di Linux dan Windows |
 | `51102508454` | `12c76ab` | ✅ (macOS dilewati) | job macOS dipindah ke tag/manual dan dilepas dari `needs` rilis |
 | `51104833041` | `3eb45eb` | ✅ | T-1 (pin sertifikat), arsip update divalidasi, ratchet panic — Linux + Windows + clippy + advisory |
+| `51108179295` | `282990e` | ✅ | ujung branch sebelum putaran kedua (dokumen) |
+| `51113260959` | `e5b9ded` | ✅ | T-10 (127 mutex), T-12 (`openable`), `README` T-9, job **Jam relay (worker)** — 1.943 test + clippy di Linux dan Windows |
 
 Cara mengambil hasil build: repo → **Actions** → **Build** → run terbaru → **Artifacts**. Push tag
 `v*` melampirkan file yang sama ke GitHub Release.
