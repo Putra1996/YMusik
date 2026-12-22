@@ -29,6 +29,15 @@
   </p>
 </div>
 
+> **Fork `Putra1996/YMusik`.** Source Aeri 0.5.0 dari
+> [grapedjuice/ytm-rs](https://github.com/grapedjuice/ytm-rs) @ `6e67f0a`, dengan satu perbaikan
+> keamanan (`rquickjs` 0.14 → 0.15, RUSTSEC-2026-0709) dan perkakas audit/build tambahan.
+> Baca **[AUDIT.md](AUDIT.md)** untuk hasil audit lengkap, temuan yang masih terbuka, dan cara
+> melakukan build di sini. Kode aslinya tetap milik penulis upstream; fork ini GPL-3.0-only.
+>
+> Screenshot di `docs/readme/` dan `site/img/` tidak disertakan di fork ini supaya repo tetap
+> ringan; gambarnya tetap ada di repo upstream.
+
 <p align="center">
   <img src="docs/readme/v3/hero.webp" alt="Aeri playing the cure by Olivia Rodrigo with synced lyrics in the Apple Music theme, in front of the Home page, with the mini player floating over both" width="100%">
 </p>

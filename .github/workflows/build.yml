@@ -1,0 +1,183 @@
+name: Build
+
+# Build dan paket untuk fork ini, dijalankan di GitHub karena sandbox pengembangan
+# tidak bisa menghubungi crates.io (jadi `cargo build` tidak mungkin di sana).
+#
+# - Setiap push ke main atau cabang arena/**: test, clippy, cek advisory, lalu build
+#   Linux/Windows, dan hasilnya diunggah sebagai artifact (Actions > run > Artifacts).
+# - Push tag v*: file yang sama dilampirkan ke GitHub Release tag itu.
+#
+# Tidak ada build terjadwal (upstream punya nightly harian): fork ini tidak perlu
+# mempublikasikan rilis tiap malam.
+
+on:
+  push:
+    branches: ["main", "arena/**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Test and clippy
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev
+
+      - name: Test
+        run: cargo test --locked
+
+      # Juga saat test gagal, supaya satu run menunjukkan keduanya.
+      - name: Clippy
+        if: ${{ !cancelled() }}
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev dpkg-dev
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Package
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          dir="aeri-$version-linux-x86_64"
+          mkdir -p "out/$dir"
+          cp target/release/ytm-rs linux/install.sh linux/ytm-rs.desktop README.md LICENSE linux/LICENSE-openssl.txt "out/$dir/"
+          cp assets/icon/icon.png "out/$dir/ytm-rs.png"
+          chmod 755 "out/$dir/ytm-rs" "out/$dir/install.sh"
+          tar -czf "out/$dir.tar.gz" -C out "$dir"
+          dir="aeri-portable-$version-linux-x86_64"
+          mkdir -p "out/$dir"
+          cp target/release/ytm-rs linux/portable.txt README.md LICENSE linux/LICENSE-openssl.txt "out/$dir/"
+          chmod 755 "out/$dir/ytm-rs"
+          tar -czf "out/$dir.tar.gz" -C out "$dir"
+          sh linux/deb.sh target/release/ytm-rs "$version" out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            out/aeri-*-linux-x86_64.tar.gz
+            out/aeri_*_amd64.deb
+          if-no-files-found: error
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Package
+        shell: bash
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          out="out/portable"
+          mkdir -p "$out"
+          cp target/release/ytm-rs.exe installer/portable.txt README.md LICENSE "$out/"
+          tar -a -c -f "out/aeri-portable-$version-windows-x86_64.zip" -C "$out" ytm-rs.exe portable.txt README.md LICENSE
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/aeri-portable-*-windows-x86_64.zip
+          if-no-files-found: error
+
+  macos:
+    name: macOS (Apple silicon)
+    runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --locked --target aarch64-apple-darwin
+
+      - name: Package
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          dir="aeri-portable-$version-macos-aarch64"
+          mkdir -p "out/$dir"
+          sh macos/bundle.sh "target/aarch64-apple-darwin/release/ytm-rs" "$version" "out/$dir" portable
+          cp README.md LICENSE "out/$dir/"
+          ditto -c -k --norsrc --keepParent "out/$dir" "out/$dir.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: out/aeri-portable-*-macos-aarch64.zip
+          if-no-files-found: error
+
+  release:
+    name: Attach to release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, linux, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -l files
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" files/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" files/* --title "Aeri ${GITHUB_REF_NAME#v}" --notes "Build from $GITHUB_SHA."
+          fi

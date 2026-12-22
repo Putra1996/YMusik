@@ -1,17 +1,19 @@
 name: Advisories
 
-# Checks Cargo.lock against the RustSec advisory database. Daily, because a new
-# advisory for a crate already in use comes with no change to this repo, and on
-# changes to the dependencies. Dependabot reads only GitHub's advisory database,
-# which carries few RustSec advisories.
+# Cek Cargo.lock terhadap RustSec, tiap hari: advisory baru untuk crate yang sudah
+# dipakai datang tanpa perubahan apa pun di repo ini (RUSTSEC-2026-0709, rquickjs,
+# terbit 2026-12-21 dan baru ketahuan dari jadwal harian).
+#
+# Memakai tools/advisories.py, bukan cargo-deny, supaya hasilnya persis sama dengan
+# yang dijalankan saat audit dan tidak butuh deny.toml.
 on:
   schedule:
     - cron: '17 6 * * *'
   pull_request:
-    paths: [Cargo.toml, Cargo.lock, .github/workflows/advisories.yml]
+    paths: [Cargo.toml, Cargo.lock, tools/advisories.py, .github/workflows/advisories.yml]
   push:
     branches: [main]
-    paths: [Cargo.toml, Cargo.lock, .github/workflows/advisories.yml]
+    paths: [Cargo.toml, Cargo.lock, tools/advisories.py, .github/workflows/advisories.yml]
   workflow_dispatch:
 
 permissions:
@@ -23,9 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-
-      # Fails on vulnerabilities, and on unmaintained or unsound crates the app
-      # depends on directly. Yanked crates are a warning.
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-        with:
-          command: check advisories
+      - name: Advisory database
+        run: git clone --depth 1 https://github.com/rustsec/advisory-db "$RUNNER_TEMP/advisory-db"
+      - name: Check Cargo.lock
+        run: python3 tools/advisories.py Cargo.lock "$RUNNER_TEMP/advisory-db"
