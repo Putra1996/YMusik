@@ -151,8 +151,8 @@ fn music_folder_or(other: Option<std::ffi::OsString>) -> PathBuf {
     if let Some(dir) = other.filter(|d| !d.is_empty()) {
         return dir.into();
     }
-    directories::UserDirs::new()
-        .and_then(|u| u.audio_dir().map(Path::to_path_buf).or_else(|| Some(u.home_dir().join("Music"))))
+    crate::paths::audio_dir()
+        .or_else(|| crate::paths::home().map(|home| home.join("Music")))
         .unwrap_or_else(|| PathBuf::from("."))
 }
 

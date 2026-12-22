@@ -16,16 +16,17 @@ dicatat di sini sesuai syarat lisensi.
 |---|--------|---------|--------|
 | K-1 | `rquickjs` 0.14.0 menarik quickjs-ng dengan use-after-free & heap overflow (RUSTSEC-2026-0709). QuickJS dipakai untuk menjalankan JavaScript dari YouTube | **Kritis** | **Diperbaiki** (naik ke 0.15.0) |
 | T-1 | Kanal kontrol Chromecast mematikan verifikasi TLS dan hostname | Tinggi (LAN) | Dilaporkan, belum diubah |
-| T-2 | Updater menerima aset rilis tanpa digest SHA-256 (hanya peringatan di log) | Sedang | Dilaporkan, usulan patch |
+| T-2 | Updater menerima aset rilis tanpa digest SHA-256 (hanya peringatan di log) | Sedang | **Diperbaiki** (gagal-tertutup + dev hook) |
 | T-3 | `glib` 0.18.5 unsound (RUSTSEC-2024-0429), lewat `wry`/`tao` | Rendah | Tidak bisa diperbaiki dari sini |
 | T-4 | 11 advisory "unmaintained" untuk tumpukan GTK 0.18 / GTK 3 (lewat `wry`, `tao`, `tray-icon`) | Rendah | Tertahan di upstream `wry`/`tao` |
-| T-5 | `directories` 6.0.0 unmaintained (RUSTSEC-2020-0054), dipakai langsung di 5 tempat | Rendah | Rencana migrasi ada di §7 |
+| T-5 | `directories` 6.0.0 unmaintained (RUSTSEC-2020-0054), dipakai langsung di 5 tempat | Rendah | **Diperbaiki** (modul `src/paths.rs`, crate dilepas) |
 | T-6 | `SECURITY.md` masih menyebut 0.3.x sebagai versi yang didukung, padahal aplikasi 0.5.0 | Rendah | **Diperbaiki** |
 | T-7 | CI Advisories upstream gagal pada commit target — persis karena K-1 | — | **Terjelaskan** |
 | R-1 | 179 pemakaian `unsafe`, 3.116 `unwrap`/`expect`/`panic!` di `src/` | Catatan | Sebagian wajar (FFI Win32/CoreGraphics, test) |
 
-Kesimpulan singkat: satu masalah keamanan nyata dan **dapat dieksploitasi** (K-1) sudah ditambal.
-Sisanya adalah pekerjaan yang perlu keputusan desain atau bergantung pada crate pihak lain.
+Kesimpulan singkat: satu masalah keamanan nyata dan **dapat dieksploitasi** (K-1) sudah ditambal,
+dua temuan lain (T-2, T-5) sudah dikerjakan sampai ada test-nya, dan sisanya pekerjaan yang perlu
+keputusan desain atau bergantung pada crate pihak lain.
 Audit ini **belum** menelusuri seluruh 157 ribu baris; cakupan dan sisa pekerjaan ada di §6 dan §7.
 
 ---
@@ -141,7 +142,7 @@ Dengan bump ini, cek yang sama kembali hijau (lihat §5).
 
 ---
 
-## 4. Temuan terbuka (belum diubah)
+## 4. Temuan
 
 ### T-1 (Tinggi, lokal): verifikasi TLS Chromecast dimatikan
 
@@ -162,21 +163,27 @@ fingerprint di state, bandingkan tiap koneksi) dan tetap izinkan self-signed han
 yang sudah dikenal. Belum diubah karena tanpa perangkat Cast untuk uji, perubahan ini berisiko
 membuat casting gagal total.
 
-### T-2 (Sedang): updater menerima aset tanpa digest
+### T-2 (Sedang) — diperbaiki: updater menerima aset tanpa digest
 
-`src/update.rs:802-806`
+Sebelumnya (`src/update.rs:802`), rilis tanpa `digest` hanya menghasilkan `log::warn!`, lalu file
+tetap di-unpack dan dijalankan — updater menjalankan installer atau menimpa binary ini, jadi "tidak
+dicek" berarti "jalankan apa saja yang dikirim feed". Sekarang:
 
 ```rust
-match asset_sha256(asset) {
-    Some(sum) => { /* ... bandingkan ... */ }
-    None => log::warn!("update: release {tag} gives no SHA-256 for {want}, so it isn't checked"),
-}
+// Nothing to check a download against: no download, no install (see `verification`).
+let digest = verification(asset_sha256(asset), unverified_allowed())?;
 ```
 
-Selain itu `unzip_exe` (`src/update.rs:1029`) memanggil `tar -xf` (`src/update.rs:1039`) tanpa membatasi path. Selama file
-sudah lolos verifikasi SHA-256 dari API, ini masih dalam batas kepercayaan GitHub; masalahnya hanya
-kalau `digest` kosong (rilis lama atau API yang dimanipulasi). Usulan: gagal-tertutup (tolak install,
-`State::Failed` dengan pesan jelas) kalau digest tidak ada, plus `tar --no-same-owner`.
+`verification` (`src/update.rs:1067`) mengembalikan `Some(hash)` untuk memeriksa, `None` kalau dev
+hook `YTM_UPDATE_ALLOW_UNVERIFIED` dipasang, atau **error** (update tidak diunduh dan tidak
+dipasang) kalau tidak ada digest dan hook tidak dipasang. Penolakan terjadi sebelum unduh, bukan
+sesudah. Ada test-nya: `an_update_without_a_digest_is_not_installed`.
+
+Yang **belum** diubah: `unzip_exe` (`src/update.rs:1029`) tetap memanggil `tar -xf`
+(`src/update.rs:1039`) tanpa membatasi path di dalam arsip. Dengan verifikasi SHA-256 di atas,
+isinya adalah file yang dipublikasikan GitHub, jadi risikonya sebatas kepercayaan pada rilis itu;
+kalau ingin lebih ketat, langkah berikutnya adalah menolak member arsip yang berisi `..` atau
+symlink keluar folder.
 
 ### T-3, T-4 (Rendah): tumpukan GTK 0.18 dari `wry`
 
@@ -186,14 +193,24 @@ iterator itu; jalur ini hidup di dalam GTK/AT-SPI. Selain itu 11 advisory "unmai
 (gtk, gdk, atk, gdkx11, dst.) semuanya masuk lewat `wry 0.57` / `tao 0.37` / `tray-icon`, bukan
 pilihan aplikasi. Tidak bisa diperbaiki di sini; ikut naik saat `wry` pindah.
 
-### T-5 (Rendah): `directories` unmaintained, dipakai langsung
+### T-5 (Rendah) — diperbaiki: `directories` dilepas
 
-RUSTSEC-2020-0054. Pemakaian: `src/main.rs:668`, `src/vault.rs:19`, `src/downloads.rs:154`
-(`UserDirs`), `src/transfer/mod.rs:1808`, `src/transfer/spotify.rs:706`. Penggantinya (`dirs`) juga
-unmaintained (RUSTSEC-2020-0053), jadi migrasi yang benar adalah modul kecil sendiri (~40 baris:
-`$XDG_DATA_HOME`/`%APPDATA%`/`~/Library/Application Support`) dengan test, supaya path data pengguna
-tidak berubah. Belum dikerjakan karena salah path = pengguna "kehilangan" settings dan login, dan
-tanpa bisa menjalankan aplikasi risikonya tidak sepadan.
+RUSTSEC-2020-0054 (unmaintained). Penggantinya, `dirs`, juga unmaintained (RUSTSEC-2020-0053), jadi
+lima pemakaiannya (`src/main.rs`, `src/vault.rs`, `src/downloads.rs`, `src/transfer/mod.rs`,
+`src/transfer/spotify.rs`) diganti modul sendiri: **`src/paths.rs`**. Isinya meniru persis apa yang
+`directories` 6.0.0 hitung (dibaca dari source crate itu, bukan ditebak):
+
+| Platform | Data app | Folder musik default |
+|---|---|---|
+| Linux/Unix | `$XDG_DATA_HOME/ytm-rs`, else `~/.local/share/ytm-rs` (XDG relatif diabaikan) | `XDG_MUSIC_DIR` dari `user-dirs.dirs`, else `~/Music` |
+| macOS | `~/Library/Application Support/ytm-rs` | `~/Music` |
+| Windows | `%APPDATA%\ytm-rs\data` | `%USERPROFILE%\Music` |
+
+`directories = "6.0.0"` dihapus dari `Cargo.toml`, dan `Cargo.lock` dipangkas (814 paket; hanya
+entri `directories` yang hilang, karena `dirs-sys`/`option-ext` masih dipakai `dirs` lewat
+`tray-icon`/`wry`). Test parser `user-dirs.dirs` (kutip, escape `\$`, path absolut vs `$HOME/`,
+direktori yang dimatikan dengan `$HOME/`) serta test path data dijalankan langsung di mesin audit
+(`rustc --test src/paths.rs`: 6 test lulus), dan ikut dijalankan lagi oleh CI.
 
 ### R-1: `unsafe` dan `unwrap`
 
@@ -218,7 +235,13 @@ $ python3 tools/advisories.py Cargo.lock /tmp/advisory-db
 - 22 yang diabaikan itu tercantum beserta alasannya di `tools/advisories.py` (`IGNORED`), jadi
   keputusannya bisa ditinjau ulang, bukan disembunyikan.
 - Workflow YAML di `.github/workflows/` di-parse (`yaml.safe_load`) dan lolos.
-- `Cargo.lock` tetap TOML valid, 815 paket, setelah perubahan versi.
+- `Cargo.lock` tetap TOML valid setelah perubahan versi dan pemangkasan `directories`
+  (814 paket, semua dependency yang dirujuk masih ada).
+- `src/paths.rs` dikompilasi dan test-nya dijalankan langsung di mesin ini (rustc 1.100.1,
+  mode standalone karena modul itu tidak butuh crate lain): **6 test lulus**.
+- Semua file yang diubah di-parse ulang dengan `rustc` (main.rs, update.rs, downloads.rs,
+  vault.rs, transfer/mod.rs, transfer/spotify.rs): tidak ada error sintaks; sisa error hanya
+  crate yang tidak tersedia di sandbox.
 
 ### 5.1 Bagian yang sudah diaudit dan tidak ditemukan masalah
 
@@ -271,16 +294,16 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
 
 ## 7. Rencana perbaikan berikutnya (berurutan)
 
-1. **Konfirmasi build** dari `.github/workflows/build.yml` (test, clippy, advisory, tiga OS). Ini
-   prasyarat semua perubahan kode berikutnya.
-2. **T-2**: updater gagal-tertutup tanpa digest + `tar --no-same-owner`. Perubahan kecil, jelas, dan
-   ada test di `src/update.rs` yang bisa ditambah.
-3. **T-5**: modul path internal + test yang membandingkan hasilnya dengan `directories` versi sekarang
-   untuk Linux/macOS/Windows, baru lepas `directories`.
+1. ~~Konfirmasi build dari `.github/workflows/build.yml`.~~ Selesai: run `51084024020` (Linux,
+   Windows, test, clippy) dan `RustSec advisories` hijau.
+2. ~~**T-2**: updater gagal-tertutup tanpa digest.~~ Selesai.
+3. ~~**T-5**: modul path internal, `directories` dilepas.~~ Selesai; tinggal menunggu CI membuktikan
+   `cargo build --locked` menerima `Cargo.lock` yang dipangkas.
 4. **T-1**: pin sertifikat Chromecast saat pairing.
-5. Audit bertahap poin §6 nomor 1-8, dengan fokus: sanitasi nama file unduhan, argumen proses
+5. Arsip update: tolak member `..`/symlink di `unzip_exe`.
+6. Audit bertahap poin §6 nomor 1-8, dengan fokus: sanitasi nama file unduhan, argumen proses
    eksternal, dan validasi URL dari deeplink/`link.rs`.
-6. Kebijakan panic: tambah `clippy::unwrap_used` dan `clippy::expect_used` sebagai `warn` khusus di
+7. Kebijakan panic: tambah `clippy::unwrap_used` dan `clippy::expect_used` sebagai `warn` khusus di
    modul jaringan (`ytm`, `stream`, `update`, `lyrics`) supaya titik panik baru terlihat di review.
 
 ---
@@ -291,7 +314,10 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
 |------|-----------|
 | `src/`, `assets/`, `locales/`, `vendor/`, `server/`, `lyrics-server/`, `installer/`, `linux/`, `macos/`, `site/`, `docs/` | Import source 0.5.0 (`6e67f0a`). **Tidak** disertakan: `site/img` (44 MB) dan `docs/readme` (14 MB, screenshot) supaya repo tetap ringan; keduanya kosmetik dan tetap ada di upstream. `site/badge/` **tetap ada** karena dipakai `src/appicon.rs` dan sebuah test. |
 | `Cargo.toml` | `rquickjs` 0.14.0 → 0.15.0 (K-1). |
-| `Cargo.lock` | Tiga entri `rquickjs*` ke 0.15.0 dengan checksum resmi dari index crates.io. |
+| `Cargo.lock` | Tiga entri `rquickjs*` ke 0.15.0 dengan checksum resmi dari index crates.io; entri `directories` dipangkas (T-5). |
+| `src/paths.rs` | **Baru.** Data dir + folder musik per platform, pengganti `directories` (T-5), dengan test. |
+| `src/update.rs` | Rilis tanpa digest tidak diunduh dan tidak dipasang; dev hook `YTM_UPDATE_ALLOW_UNVERIFIED` (T-2), dengan test. |
+| `src/main.rs`, `src/vault.rs`, `src/downloads.rs`, `src/transfer/mod.rs`, `src/transfer/spotify.rs` | Memakai `paths::data_dir()` / `paths::audio_dir()` (T-5). |
 | `SECURITY.md` | Versi didukung 0.5.x, kanal pelaporan milik fork ini (T-6). |
 | `tools/advisories.py` | **Baru.** Pengecek advisory tanpa cargo/network ke crates.io, dengan daftar `IGNORED` beralasan. |
 | `.github/workflows/build.yml` | **Baru.** Test + clippy + cek advisory + build Linux/Windows (macOS tidak memblokir), artifact, dan rilis otomatis saat tag `v*`. |

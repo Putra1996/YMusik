@@ -8,6 +8,7 @@ mod autostart;
 mod fullscreen;
 mod dash;
 mod hls;
+mod paths;
 mod proxy;
 mod quality;
 mod renderer;
@@ -665,7 +666,7 @@ pub fn data_dir() -> std::path::PathBuf {
     if let Some(dir) = update::portable_dir() {
         return dir.join("data");
     }
-    directories::ProjectDirs::from("", "", "ytm-rs").expect("no home directory").data_dir().to_path_buf()
+    paths::data_dir().expect("no home directory")
 }
 
 #[cfg(test)]

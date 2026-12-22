@@ -1805,7 +1805,7 @@ mod live {
     #[tokio::test]
     #[ignore]
     async fn matching_live() {
-        let dir = directories::ProjectDirs::from("", "", "ytm-rs").unwrap().data_dir().to_path_buf();
+        let dir = crate::paths::data_dir().expect("no home directory");
         let api = crate::ytmapi::Api::new(&dir);
         assert!(api.account().is_some(), "not signed in");
         let songs: &[(&str, &[&str])] = &[

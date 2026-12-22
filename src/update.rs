@@ -769,6 +769,8 @@ impl Updater {
             log::info!("update: {version} is out");
             return Ok(State::Available { version, url: url.to_owned() });
         }
+        // Nothing to check a download against: no download, no install (see `verification`).
+        let digest = verification(asset_sha256(asset), unverified_allowed())?;
         let size = asset["size"].as_u64().unwrap_or(0);
         std::fs::create_dir_all(&self.dir)?;
         let path = self.dir.join(want);
@@ -799,15 +801,15 @@ impl Updater {
         }
         // Against the hash GitHub's API gives for the asset, a download kept from an
         // earlier check too: the right size doesn't say the file is the release's.
-        match asset_sha256(asset) {
+        match &digest {
             Some(sum) => {
                 let got = file_sha256(&path)?;
-                if got != sum {
+                if &got != sum {
                     let _ = std::fs::remove_file(&path);
                     anyhow::bail!("{want}'s SHA-256 is {got}, not {sum}");
                 }
             }
-            None => log::warn!("update: release {tag} gives no SHA-256 for {want}, so it isn't checked"),
+            None => log::warn!("update: release {tag} gives no SHA-256 for {want}; installing it unchecked (YTM_UPDATE_ALLOW_UNVERIFIED)"),
         }
         // Old downloads are no longer needed.
         if let Ok(rd) = std::fs::read_dir(&self.dir) {
@@ -1057,6 +1059,24 @@ fn unzip_exe(zip: &Path, dir: &Path) -> anyhow::Result<PathBuf> {
     Ok(exe)
 }
 
+/// What a release's digest means for installing its download: `Some(hash)` to check the
+/// file against that hash, `None` to install it unchecked because the dev hook allows it,
+/// or an error, which keeps it from being installed at all. A feed that stopped giving a
+/// digest would otherwise be a way to run any file as this app: the file it hands out is
+/// run (the installer) or put in place of this binary.
+fn verification(digest: Option<String>, unverified_allowed: bool) -> anyhow::Result<Option<String>> {
+    match (digest, unverified_allowed) {
+        (Some(digest), _) => Ok(Some(digest)),
+        (None, true) => Ok(None),
+        (None, false) => anyhow::bail!("the release gives no SHA-256 for its file, so it isn't installed (YTM_UPDATE_ALLOW_UNVERIFIED=1 installs it anyway)"),
+    }
+}
+
+/// The dev hook that lets an update without a digest through: `YTM_UPDATE_ALLOW_UNVERIFIED`.
+fn unverified_allowed() -> bool {
+    std::env::var_os("YTM_UPDATE_ALLOW_UNVERIFIED").is_some_and(|value| !value.is_empty())
+}
+
 /// A release asset's SHA-256 as GitHub's API gives it (`"digest": "sha256:<hex>"`), in
 /// lowercase hex.
 pub(crate) fn asset_sha256(asset: &serde_json::Value) -> Option<String> {
@@ -1136,10 +1156,23 @@ fn client() -> anyhow::Result<reqwest::Client> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ASSET_APPS, Kind, asset_name, asset_sha256, deb_version, file_sha256, find_asset, in_flatpak, launch_nightly, newer, pacman_package, pick_release, rate_limit_wait, rpm_package, wanted};
+    use super::{ASSET_APPS, Kind, asset_name, asset_sha256, deb_version, file_sha256, find_asset, in_flatpak, launch_nightly, newer, pacman_package, pick_release, rate_limit_wait, rpm_package, verification, wanted};
     use reqwest::{StatusCode, header::HeaderMap};
     use serde_json::json;
     use std::time::{Duration, UNIX_EPOCH};
+
+    /// A release with no digest for its file isn't installed, unless the dev hook says so:
+    /// the updater runs what it downloads or puts it in place of this binary.
+    #[test]
+    fn an_update_without_a_digest_is_not_installed() {
+        let sum = "abc123".to_owned();
+        assert_eq!(verification(Some(sum.clone()), false).unwrap(), Some(sum.clone()));
+        assert_eq!(verification(Some(sum.clone()), true).unwrap(), Some(sum));
+        assert_eq!(verification(None, true).unwrap(), None);
+        let refused = verification(None, false).unwrap_err().to_string();
+        assert!(refused.contains("no SHA-256"), "{refused}");
+        assert!(refused.contains("YTM_UPDATE_ALLOW_UNVERIFIED"), "{refused}");
+    }
 
     #[test]
     fn a_rate_limit_ends_when_github_says() {

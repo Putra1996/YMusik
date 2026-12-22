@@ -16,7 +16,7 @@ const SERVICE: &str = "ytm-rs";
 /// default one (`YTM_DATA_DIR` dev profiles, tests), so those never share or touch
 /// the real sign-ins.
 fn key(name: &str, data_dir: &Path) -> String {
-    let default = directories::ProjectDirs::from("", "", "ytm-rs").map(|d| d.data_dir().to_path_buf());
+    let default = crate::paths::data_dir();
     if default.as_deref() == Some(data_dir) {
         name.to_owned()
     } else {
