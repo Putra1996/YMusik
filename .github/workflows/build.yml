@@ -148,10 +148,12 @@ jobs:
           path: out/aeri-portable-*-windows-x86_64.zip
           if-no-files-found: error
 
-  # Runner macOS kadang dibatalkan sebelum sempat mulai (steps kosong, conclusion
-  # cancelled). Build-nya tetap dicoba, tapi tidak menggagalkan seluruh run.
+  # Runner macOS di repo ini nyaris tidak pernah tersedia: job-nya dibatalkan sebelum
+  # sempat mulai. Supaya run harian tetap hijau, build macOS hanya dicoba saat tag atau
+  # dipanggil manual, dan tetap tidak menahan job lain kalau runner-nya tidak datang.
   macos:
     name: macOS (Apple silicon)
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     continue-on-error: true
     env:
@@ -186,7 +188,7 @@ jobs:
   release:
     name: Attach to release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, linux, windows, macos]
+    needs: [test, linux, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write

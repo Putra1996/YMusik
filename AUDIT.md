@@ -338,7 +338,7 @@ Run terbaru: **`51099167537`** (commit `f514c29`).
 | Linux | ✅ | 73 MB: `aeri-0.5.0-linux-x86_64.tar.gz`, portable, `aeri_0.5.0_amd64.deb` |
 | Windows | ✅ | 23 MB: `aeri-portable-0.5.0-windows-x86_64.zip`; ini yang mengompilasi jalur Windows `src/paths.rs` |
 | RustSec advisories | ✅ | 0 vulnerability, 22 advisory diabaikan beralasan |
-| macOS | ⏳ | runner macOS nyaris tidak pernah tersedia untuk repo ini (run sebelumnya "dibatalkan sebelum mulai"); job-nya `continue-on-error`, jadi tidak menahan run |
+| macOS | ⏳ bukan bagian run harian | runner macOS di repo ini dibatalkan sebelum mulai, jadi job-nya hanya jalan saat tag / `workflow_dispatch` dan tidak menahan job lain |
 
 Run sebelumnya **`51084024020`** (commit `09f0684`) membuktikan bump `rquickjs` 0.15.0 build dan
 test-nya hijau di Linux dan Windows, sebelum perubahan T-2/T-5.
