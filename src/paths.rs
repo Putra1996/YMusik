@@ -112,13 +112,19 @@ fn music_from_user_dirs(text: &str, home: &Path) -> Option<PathBuf> {
 /// put in front of `$`, `` ` ``, `"`, `\` and a newline.
 #[cfg(all(unix, not(target_os = "macos")))]
 fn unescape(value: &str) -> String {
+    let chars: Vec<char> = value.chars().collect();
     let mut out = String::with_capacity(value.len());
-    let mut rest = value.chars().peekable();
-    loop {
-        let Some(c) = rest.next() else { break };
-        match (c, rest.peek()) {
-            ('\\', Some(_)) => out.extend(rest.next()),
-            _ => out.push(c),
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' if i + 1 < chars.len() => {
+                out.push(chars[i + 1]);
+                i += 2;
+            }
+            c => {
+                out.push(c);
+                i += 1;
+            }
         }
     }
     out

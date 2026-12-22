@@ -51,7 +51,18 @@ jobs:
       # Juga saat test gagal, supaya satu run menunjukkan keduanya.
       - name: Clippy
         if: ${{ !cancelled() }}
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: |
+          set +e
+          cargo clippy --locked --all-targets -- -D warnings > clippy.log 2>&1
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            # Anotasi bisa dibaca lewat API, log job tidak selalu bisa.
+            awk '/^(warning|error)/{msg=$0} /^ *--> /{print msg " @ " $2}' clippy.log | head -8 | while IFS= read -r line; do
+              echo "::error title=clippy::$line"
+            done
+            tail -40 clippy.log
+          fi
+          exit "$status"
 
   advisories:
     name: RustSec advisories
