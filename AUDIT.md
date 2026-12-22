@@ -379,7 +379,7 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
   per socket; ruang kosong dihapus lewat alarm setelah 5 menit; `send` yang gagal diabaikan
   sehingga socket yang sedang menutup tidak menggagalkan broadcast. **Tidak ada** cara mengirim
   perintah sebagai non-host, dan lampiran socket tidak bisa dipalsukan klien.
-- **Argumen proses eksternal** (seluruh `Command::new` di `src/`, 24 titik): tidak ada satu pun
+- **Argumen proses eksternal** (37 pemanggilan `Command::new` di `src/`, termasuk di test): tidak ada satu pun
   yang lewat shell — tidak ada `sh -c` atau `cmd /C` dengan teks yang disisipi; semuanya
   `Command::new(biner).arg(...)`, jadi tidak ada yang bisa di-inject lewat argumen. yt-dlp
   (`src/ytdlp.rs:960`) dijalankan dengan `current_dir(data_dir)` supaya `yt-dlp.conf` dari folder
