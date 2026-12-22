@@ -84,7 +84,7 @@ impl HttpImages {
 /// become a texture (one that can't be decoded) would otherwise stay: past the budget,
 /// others go. One still wanted just comes again, mostly from the disk.
 fn store(cache: &Mutex<HashMap<String, Entry>>, uri: &str, entry: Entry) {
-    let mut cache = cache.lock().unwrap();
+    let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
     let Some(slot) = cache.get_mut(uri) else { return };
     *slot = entry;
     let mut total: usize = cache.values().map(|e| if let Entry::Ready(b, _) = e { b.len() } else { 0 }).sum();
@@ -140,7 +140,7 @@ impl BytesLoader for HttpImages {
         if !is_http(uri) && !uri.starts_with(FILE_COVER) {
             return Err(LoadError::NotSupported);
         }
-        let mut cache = self.cache.lock().unwrap();
+        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         match cache.get(uri) {
             Some(Entry::Ready(bytes, mime)) => {
                 return Ok(BytesPoll::Ready {
@@ -201,11 +201,11 @@ impl BytesLoader for HttpImages {
     }
 
     fn forget(&self, uri: &str) {
-        self.cache.lock().unwrap().remove(uri);
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).remove(uri);
     }
 
     fn forget_all(&self) {
-        self.cache.lock().unwrap().clear();
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
     fn byte_size(&self) -> usize {
@@ -221,7 +221,7 @@ impl BytesLoader for HttpImages {
     }
 
     fn has_pending(&self) -> bool {
-        self.cache.lock().unwrap().values().any(|e| matches!(e, Entry::Pending))
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).values().any(|e| matches!(e, Entry::Pending))
     }
 }
 
@@ -289,7 +289,7 @@ impl TextureLoader for Textures {
             return Err(LoadError::NotSupported);
         }
         {
-            let mut state = self.state.lock().unwrap();
+            let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             let pass = state.pass;
             let key = TextureKey::new(uri, size_hint);
             if let Some(t) = state.cache.get_mut(&key).filter(|t| t.options == options) {
@@ -320,7 +320,7 @@ impl TextureLoader for Textures {
                 for l in loaders.image.lock().iter() {
                     l.forget(uri);
                 }
-                let mut state = self.state.lock().unwrap();
+                let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 let last_used = state.pass;
                 if let Some(previous) = state.cache.insert(TextureKey::new(uri, size_hint), Texture { handle, options, size, bytes, last_used, drawn: Instant::now() }) {
                     state.total_bytes -= previous.bytes;
@@ -332,7 +332,7 @@ impl TextureLoader for Textures {
     }
 
     fn forget(&self, uri: &str) {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let mut removed = 0;
         state.cache.retain(|key, t| {
             let keep = key.uri != uri;
@@ -345,13 +345,13 @@ impl TextureLoader for Textures {
     }
 
     fn forget_all(&self) {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.cache.clear();
         state.total_bytes = 0;
     }
 
     fn end_pass(&self, pass_index: u64) {
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.pass = pass_index;
         if pass_index.is_multiple_of(TEXTURE_SWEEP_PASSES) {
             let mut removed = 0usize;
@@ -380,7 +380,7 @@ impl TextureLoader for Textures {
     }
 
     fn byte_size(&self) -> usize {
-        self.state.lock().unwrap().total_bytes
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).total_bytes
     }
 }
 
@@ -398,7 +398,7 @@ mod cache_tests {
     fn insert(textures: &Textures, ctx: &egui::Context, name: &str, bytes: usize, last_used: u64) {
         let handle = ctx.load_texture(name, ColorImage::filled([1, 1], Color32::WHITE), TextureOptions::LINEAR);
         let size = egui::Vec2::splat(1.0);
-        let mut state = textures.state.lock().unwrap();
+        let mut state = textures.state.lock().unwrap_or_else(|e| e.into_inner());
         state.total_bytes += bytes;
         state.cache.insert(key(name), Texture { handle, options: TextureOptions::LINEAR, size, bytes, last_used, drawn: Instant::now() - super::BIG_UNUSED - std::time::Duration::from_secs(1) });
     }
@@ -420,7 +420,7 @@ mod cache_tests {
         insert(&textures, &ctx, "current", TEXTURE_BUDGET / 4, 99);
         TextureLoader::end_pass(&textures, 100);
         assert!(TextureLoader::byte_size(&textures) <= TEXTURE_BUDGET * 3 / 4);
-        assert!(textures.state.lock().unwrap().cache.contains_key(&key("current")));
+        assert!(textures.state.lock().unwrap_or_else(|e| e.into_inner()).cache.contains_key(&key("current")));
     }
 
     #[test]
@@ -429,15 +429,15 @@ mod cache_tests {
         let textures = Textures::default();
         insert(&textures, &ctx, "stale-small", 32 * 32 * 4, 0);
         insert(&textures, &ctx, "recent-small", 32 * 32 * 4, 59);
-        textures.state.lock().unwrap().cache.get_mut(&key("stale-small")).unwrap().drawn =
+        textures.state.lock().unwrap_or_else(|e| e.into_inner()).cache.get_mut(&key("stale-small")).unwrap().drawn =
             Instant::now() - super::UNUSED - std::time::Duration::from_secs(1);
         let expected = 2 * 32 * 32 * 4;
         assert_eq!(TextureLoader::byte_size(&textures), expected);
 
         TextureLoader::end_pass(&textures, super::TEXTURE_SWEEP_PASSES);
 
-        assert!(!textures.state.lock().unwrap().cache.contains_key(&key("stale-small")));
-        assert!(textures.state.lock().unwrap().cache.contains_key(&key("recent-small")));
+        assert!(!textures.state.lock().unwrap_or_else(|e| e.into_inner()).cache.contains_key(&key("stale-small")));
+        assert!(textures.state.lock().unwrap_or_else(|e| e.into_inner()).cache.contains_key(&key("recent-small")));
         assert_eq!(TextureLoader::byte_size(&textures), 32 * 32 * 4);
     }
 
@@ -461,7 +461,7 @@ mod cache_tests {
         let cached = start.elapsed();
         let start = Instant::now();
         for _ in 0..1_000 {
-            let state = textures.state.lock().unwrap();
+            let state = textures.state.lock().unwrap_or_else(|e| e.into_inner());
             let total = state.cache.values().map(|t| {
                 black_box(t.drawn.elapsed() < super::BIG_UNUSED);
                 black_box(t.handle.byte_size())
@@ -540,7 +540,7 @@ mod downscale_tests {
 
         assert_eq!(load_size(&loader, &ctx, &uri, SizeHint::Width(32)), Vec2::splat(32.0));
         assert_eq!(load_size(&loader, &ctx, &uri, SizeHint::Width(96)), Vec2::splat(96.0));
-        assert_eq!(loader.state.lock().unwrap().cache.len(), 2);
+        assert_eq!(loader.state.lock().unwrap_or_else(|e| e.into_inner()).cache.len(), 2);
     }
 
     #[test]
@@ -557,7 +557,7 @@ mod downscale_tests {
     fn forget_removes_every_size_variant_for_only_that_uri() {
         let loader = Textures::default();
         let ctx = egui::Context::default();
-        let mut state = loader.state.lock().unwrap();
+        let mut state = loader.state.lock().unwrap_or_else(|e| e.into_inner());
         for (uri, hint) in [("song-cover://one", SizeHint::Width(32)), ("song-cover://one", SizeHint::Width(96)), ("song-cover://two", SizeHint::Width(32))] {
             let key = TextureKey::new(uri, hint);
             let handle = ctx.load_texture(uri, ColorImage::filled([1, 1], Color32::WHITE), TextureOptions::LINEAR);
@@ -568,7 +568,7 @@ mod downscale_tests {
 
         TextureLoader::forget(&loader, "song-cover://one");
 
-        let state = loader.state.lock().unwrap();
+        let state = loader.state.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(state.cache.len(), 1);
         assert!(state.cache.keys().all(|key| key.uri == "song-cover://two"));
         assert_eq!(state.total_bytes, 4);
@@ -594,7 +594,7 @@ mod fetch_tests {
                     head.push(byte[0]);
                 }
                 let path = String::from_utf8_lossy(&head).split(' ').nth(1).unwrap_or_default().to_owned();
-                noted.lock().unwrap().push(path.clone());
+                noted.lock().unwrap_or_else(|e| e.into_inner()).push(path.clone());
                 let _ = conn.write_all(&answer(&path)).await;
                 let _ = conn.shutdown().await;
             }
@@ -633,6 +633,6 @@ mod fetch_tests {
         let (base, asked) = serve(answer).await;
         let http = reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).build().unwrap();
         assert!(super::fetch(&http, &format!("{base}/moved"), 1000).await.is_err());
-        assert_eq!(*asked.lock().unwrap(), ["/moved"]);
+        assert_eq!(*asked.lock().unwrap_or_else(|e| e.into_inner()), ["/moved"]);
     }
 }

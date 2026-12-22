@@ -781,7 +781,7 @@ mod tests {
     /// `vocal(x)` of each sample, shifted by `shift` frames (a seek that didn't line up).
     fn starter(song: Vec<f32>, ch: usize, vocal: fn(f32) -> f32, shift: usize, jobs: Arc<Mutex<Vec<(Duration, u64)>>>) -> Starter {
         Arc::new(move |job: Job| {
-            jobs.lock().unwrap().push((job.base, job.start));
+            jobs.lock().unwrap_or_else(|e| e.into_inner()).push((job.base, job.start));
             let base = (job.base.as_secs_f64() * RATE as f64).round() as usize;
             let from = (base + job.start as usize + shift) * ch;
             let mut src = song[from.min(song.len())..].iter().copied();
@@ -818,7 +818,7 @@ mod tests {
         let jobs = Arc::new(Mutex::new(Vec::new()));
         let s = Sing::with(buffer(&song, 2), None, Duration::ZERO, Duration::ZERO, c, starter(song.clone(), 2, |v| v, 0, jobs.clone()), || false);
         assert!(s.zip(&song).all(|(a, b)| a.to_bits() == b.to_bits()));
-        assert!(jobs.lock().unwrap().is_empty());
+        assert!(jobs.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
     }
 
     #[test]
@@ -831,7 +831,7 @@ mod tests {
             c.set_level(0.3);
             let (s, jobs) = sing(&song, ch, c, |v| v, 0);
             let out: Vec<f32> = s.collect();
-            assert_eq!(*jobs.lock().unwrap(), [(Duration::ZERO, 0)]);
+            assert_eq!(*jobs.lock().unwrap_or_else(|e| e.into_inner()), [(Duration::ZERO, 0)]);
             // The first block is checked against the song before anything changes.
             assert!(out[..BLOCK * ch].iter().zip(&song).all(|(a, b)| a == b));
             // Then a 20 ms glide (160 frames at 8 kHz) to 30%, which holds.
@@ -858,7 +858,7 @@ mod tests {
         assert!(s.zip(&song).all(|(a, b)| a.to_bits() == b.to_bits()));
         assert!(!c.engaged());
         // It gives up on this song rather than make vocals that won't fit, and says so.
-        assert_eq!(jobs.lock().unwrap().len(), 1);
+        assert_eq!(jobs.lock().unwrap_or_else(|e| e.into_inner()).len(), 1);
         assert!(c.mismatch() && !c.preparing());
         c.set_on(false);
         assert!(!c.mismatch());
@@ -897,9 +897,9 @@ mod tests {
         c.set_level(0.0);
         let held = Arc::new(Mutex::new(Vec::new()));
         let h = held.clone();
-        let s = Sing::with(buffer(&song, 2), None, Duration::ZERO, Duration::ZERO, c, Arc::new(move |j: Job| h.lock().unwrap().push(j)), || true);
+        let s = Sing::with(buffer(&song, 2), None, Duration::ZERO, Duration::ZERO, c, Arc::new(move |j: Job| h.lock().unwrap_or_else(|e| e.into_inner()).push(j)), || true);
         assert!(s.zip(&song).all(|(a, b)| a.to_bits() == b.to_bits()));
-        assert_eq!(held.lock().unwrap().len(), 1);
+        assert_eq!(held.lock().unwrap_or_else(|e| e.into_inner()).len(), 1);
         assert!(c.preparing());
     }
 
@@ -915,7 +915,7 @@ mod tests {
         }
         rodio::Source::try_seek(&mut s, Duration::from_secs(2)).unwrap();
         let out: Vec<f32> = s.collect();
-        assert_eq!(*jobs.lock().unwrap(), [(Duration::ZERO, 0), (Duration::from_secs(2), 0)]);
+        assert_eq!(*jobs.lock().unwrap_or_else(|e| e.into_inner()), [(Duration::ZERO, 0), (Duration::from_secs(2), 0)]);
         let rest = &song[RATE as usize * 2 * 2..];
         assert_eq!(out.len(), rest.len());
         // Silent while its first block is checked, then in at 50%, never with more vocal.
@@ -938,7 +938,7 @@ mod tests {
         // song as it is, faded in.
         let held = Arc::new(Mutex::new(Vec::new()));
         let h = held.clone();
-        let s = Sing::with(buffer(&song[RATE as usize * 2..], 2), None, Duration::from_secs(2), Duration::ZERO, c, Arc::new(move |j: Job| h.lock().unwrap().push(j)), || true);
+        let s = Sing::with(buffer(&song[RATE as usize * 2..], 2), None, Duration::from_secs(2), Duration::ZERO, c, Arc::new(move |j: Job| h.lock().unwrap_or_else(|e| e.into_inner()).push(j)), || true);
         let out: Vec<f32> = s.collect();
         let hold = (RATE as f32 * HOLD_SECS) as usize;
         let fade = (RATE as f32 * FADE_IN_MS / 1000.0) as usize;
@@ -965,7 +965,7 @@ mod tests {
         let (m, jobs) = (models.clone(), Arc::new(Mutex::new(Vec::new())));
         let inner = starter(song.clone(), 2, |v| v, 0, jobs.clone());
         let start: Starter = Arc::new(move |j: Job| {
-            m.lock().unwrap().push(j.model);
+            m.lock().unwrap_or_else(|e| e.into_inner()).push(j.model);
             inner(j)
         });
         let mut s = Sing::with(buffer(&song, 2), None, Duration::ZERO, Duration::ZERO, c, start, || true);
@@ -974,8 +974,8 @@ mod tests {
         assert!(c.set_model(1 - first));
         out.extend(s.by_ref());
         // The new model's job starts where the song is, once the old vocal has glided out.
-        assert_eq!(*models.lock().unwrap(), [first, 1 - first]);
-        assert!(jobs.lock().unwrap()[1].1 > RATE as u64 * 2);
+        assert_eq!(*models.lock().unwrap_or_else(|e| e.into_inner()), [first, 1 - first]);
+        assert!(jobs.lock().unwrap_or_else(|e| e.into_inner())[1].1 > RATE as u64 * 2);
         // No jump on the way: the share kept moves a glide step a frame at most.
         let kept: Vec<f32> = out.iter().zip(&song).step_by(2).filter(|(_, x)| x.abs() > 0.05).map(|(o, x)| o / x).collect();
         assert!(kept.windows(2).all(|w| (w[1] - w[0]).abs() < 0.1));
@@ -989,15 +989,15 @@ mod tests {
     fn cut_starter(song: Vec<f32>, first_secs: usize, hang: bool, jobs: Started) -> Starter {
         let kept = Arc::new(Mutex::new(Vec::new()));
         Arc::new(move |job: Job| {
-            let n = jobs.lock().unwrap().len();
-            jobs.lock().unwrap().push((job.base, job.start));
+            let n = jobs.lock().unwrap_or_else(|e| e.into_inner()).len();
+            jobs.lock().unwrap_or_else(|e| e.into_inner()).push((job.base, job.start));
             let from = job.start as usize * 2;
             let to = if n == 0 { (from + first_secs * RATE as usize * 2).min(song.len()) } else { song.len() };
             let mut src = song[from.min(to)..to].iter().copied();
             let sep = |l: &[f32], r: &[f32]| Ok((l.to_vec(), r.to_vec()));
             run(&mut src, 2, 5000, 1250, job.start, &job.cancel, sep, |b| job.tx.try_send(b).is_ok()).unwrap();
             if n == 0 && hang {
-                kept.lock().unwrap().push(job.tx.clone());
+                kept.lock().unwrap_or_else(|e| e.into_inner()).push(job.tx.clone());
             }
         })
     }
@@ -1017,7 +1017,7 @@ mod tests {
         // Its feeder stopped at 2 s; the song is at 4 s now.
         c.set_level(0.0);
         out.extend(s.by_ref());
-        let jobs = jobs.lock().unwrap();
+        let jobs = jobs.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(jobs.len(), 2, "{jobs:?}");
         assert!(jobs[1].1 >= RATE as u64 * 4 && jobs[1].1 < RATE as u64 * 4 + CONTROL_EVERY as u64, "{jobs:?}");
         // And the vocal is out again soon after, not left in for the rest of the song.
@@ -1040,7 +1040,7 @@ mod tests {
         c.set_on(false);
         c.set_on(true);
         out.extend(s.by_ref());
-        assert_eq!(jobs.lock().unwrap().len(), 2);
+        assert_eq!(jobs.lock().unwrap_or_else(|e| e.into_inner()).len(), 2);
         let i = out.len() - (BLOCK + 10) * 2;
         assert!(out[i].abs() < 1e-4, "the vocal is out to the end: {}", out[i]);
     }
@@ -1057,7 +1057,7 @@ mod tests {
         }
         c.set_on(true);
         out.extend(s.by_ref());
-        let (base, start) = jobs.lock().unwrap()[0];
+        let (base, start) = jobs.lock().unwrap_or_else(|e| e.into_inner())[0];
         assert_eq!(base, Duration::ZERO);
         // Picked up at the next look at the settings.
         assert!(start >= RATE as u64 && start < RATE as u64 + CONTROL_EVERY as u64);
@@ -1084,7 +1084,7 @@ mod tests {
         }
         c.set_on(true);
         out.extend(s.by_ref());
-        let jobs = jobs.lock().unwrap();
+        let jobs = jobs.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(jobs.len(), 2);
         let start = jobs[1].1;
         assert!(start >= 2 * RATE as u64 && start < 2 * RATE as u64 + CONTROL_EVERY as u64, "{start}");
@@ -1107,10 +1107,10 @@ mod tests {
         for _ in 0..RATE {
             s.next();
         }
-        assert!(jobs.lock().unwrap().is_empty());
+        assert!(jobs.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
         READY.store(true, Ordering::Relaxed);
         s.by_ref().for_each(drop);
-        assert_eq!(jobs.lock().unwrap().len(), 1);
+        assert_eq!(jobs.lock().unwrap_or_else(|e| e.into_inner()).len(), 1);
     }
 
     #[test]
@@ -1125,11 +1125,11 @@ mod tests {
         c.engaged.store(true, Ordering::Relaxed);
         let held = Arc::new(Mutex::new(Vec::new()));
         let h = held.clone();
-        let mut s = Sing::with(buffer(&song, 2), None, Duration::ZERO, Duration::ZERO, c, Arc::new(move |j: Job| h.lock().unwrap().push(j)), || true);
+        let mut s = Sing::with(buffer(&song, 2), None, Duration::ZERO, Duration::ZERO, c, Arc::new(move |j: Job| h.lock().unwrap_or_else(|e| e.into_inner()).push(j)), || true);
         for _ in 0..1024 * 2 {
             s.next();
         }
-        let started = held.lock().unwrap()[0].started.clone();
+        let started = held.lock().unwrap_or_else(|e| e.into_inner())[0].started.clone();
         assert!(!started.load(Ordering::Relaxed));
         assert!(!c.track_ok() && c.engaged());
         // Then it plays.
@@ -1152,7 +1152,7 @@ mod tests {
         let jobs = Arc::new(Mutex::new(Vec::new()));
         let s = Sing::with(buffer(&song, 2), Some(live), Duration::ZERO, Duration::ZERO, c, starter(song.clone(), 2, |v| v, 0, jobs.clone()), || true);
         assert!(s.zip(&song).all(|(a, b)| a.to_bits() == b.to_bits()));
-        assert!(jobs.lock().unwrap().is_empty());
+        assert!(jobs.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
         assert!(!c.track_ok() && !c.engaged() && !c.preparing());
     }
 

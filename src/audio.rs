@@ -211,18 +211,18 @@ impl AudioStatus {
     /// Not connecting to the speakers, nor playing on them, any more: the menu says neither.
     /// Why they failed, if they did, still holds.
     fn remote_gone(&self) {
-        let mut remote = self.remote.lock().unwrap();
+        let mut remote = self.remote.lock().unwrap_or_else(|e| e.into_inner());
         if matches!(*remote, RemoteState::Connecting | RemoteState::Playing) {
             *remote = RemoteState::Idle;
         }
     }
 
     pub fn speed(&self) -> f32 {
-        self.speed.lock().unwrap().get()
+        self.speed.lock().unwrap_or_else(|e| e.into_inner()).get()
     }
 
     pub fn speed_arc(&self) -> Arc<tempo::Speed> {
-        self.speed.lock().unwrap().clone()
+        self.speed.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub fn position(&self) -> Duration {
@@ -270,7 +270,7 @@ impl AudioStatus {
     /// What the audio of the song asked for as `generation` is, once it has started
     /// (paused too). `None` for one still loading, or one that never said.
     pub fn stream_info(&self, generation: u64) -> Option<crate::quality::StreamInfo> {
-        let info = self.stream_info.lock().unwrap();
+        let info = self.stream_info.lock().unwrap_or_else(|e| e.into_inner());
         info.as_ref().filter(|(g, _)| *g == generation).map(|(_, i)| i.clone())
     }
 
@@ -278,7 +278,7 @@ impl AudioStatus {
     /// out, once opened, not to be what it was taken for (`Shared::seen`) is what it is.
     fn publish_info(&self, generation: u64, shared: &Shared, rate: u32) {
         let info = shared.info().map(|i| crate::quality::StreamInfo { codec: shared.seen().unwrap_or(i.codec), sample_rate: Some(rate).filter(|&r| r > 0), ..i.clone() });
-        *self.stream_info.lock().unwrap() = info.map(|i| (generation, i));
+        *self.stream_info.lock().unwrap_or_else(|e| e.into_inner()) = info.map(|i| (generation, i));
     }
 
     /// How far the speakers run behind the position (the output buffer), on the song's
@@ -329,12 +329,12 @@ impl AudioStatus {
     /// `listened_us` as `generation` started playing; `None` until it has (or once
     /// another has started).
     pub fn listened_since(&self, generation: u64) -> Option<u64> {
-        let (g, at) = *self.listen_mark.lock().unwrap();
+        let (g, at) = *self.listen_mark.lock().unwrap_or_else(|e| e.into_inner());
         (g == generation).then_some(at)
     }
 
     pub(crate) fn mark_listen(&self, generation: u64) {
-        *self.listen_mark.lock().unwrap() = (generation, self.listened_us());
+        *self.listen_mark.lock().unwrap_or_else(|e| e.into_inner()) = (generation, self.listened_us());
     }
 
     /// Count the playing song's progress since `last` (same song, moved forward a little:
@@ -741,7 +741,7 @@ impl AudioHandle {
 
     /// How the network speakers picked are doing.
     pub fn remote_state(&self) -> RemoteState {
-        self.status.remote.lock().unwrap().clone()
+        self.status.remote.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// The app's own volume, to save: not a speaker's, while one's is on the slider.
@@ -834,7 +834,7 @@ impl AudioHandle {
 
     /// The app went on to another song, with `speed` for its own.
     pub fn use_speed(&self, speed: Arc<tempo::Speed>) {
-        *self.status.speed.lock().unwrap() = speed;
+        *self.status.speed.lock().unwrap_or_else(|e| e.into_inner()) = speed;
     }
 }
 
@@ -859,13 +859,13 @@ type Prepared = Arc<std::sync::Mutex<Option<Receiver<anyhow::Result<TrackDecoder
 /// `pending`: the seek asked for since, if any.
 fn build_seek(mut j: SeekJob, pending: &std::sync::Mutex<Option<SeekJob>>, tx: &Sender<AudioCmd>, events: &Sender<AudioEvent>) {
     let seekable = !j.pos.is_zero();
-    let prepared = if seekable { j.prepared.lock().unwrap().take() } else { None };
+    let prepared = if seekable { j.prepared.lock().unwrap_or_else(|e| e.into_inner()).take() } else { None };
     let decoder = prepared.and_then(|rx| rx.recv().ok()).unwrap_or_else(|| stream::decoder(j.shared.clone(), seekable));
     // That may have waited a long time (the download, the index). A seek in the same song
     // asked for meanwhile takes this decoder, which can go anywhere, rather than have it
     // dropped as stale and another built.
     if seekable && decoder.is_ok() {
-        let mut next = pending.lock().unwrap();
+        let mut next = pending.lock().unwrap_or_else(|e| e.into_inner());
         if next.as_ref().is_some_and(|n| n.generation == j.generation && !n.pos.is_zero()) {
             j = next.take().unwrap();
         }
@@ -1400,7 +1400,7 @@ impl Output {
     fn take_source(&self) -> Option<MixerSource> {
         let waited = Instant::now();
         loop {
-            if let Some(source) = self.slot.lock().unwrap().take() {
+            if let Some(source) = self.slot.lock().unwrap_or_else(|e| e.into_inner()).take() {
                 return Some(source);
             }
             if waited.elapsed() > Duration::from_secs(1) {
@@ -1432,7 +1432,7 @@ impl Output {
                 self.remote_retry = false;
                 let reason = destination::describe(kind, &e);
                 self.notice = Some(crate::tr!("airplay-couldnt-play", name = name, reason = reason.as_str()));
-                *status.remote.lock().unwrap() = RemoteState::Failed(reason);
+                *status.remote.lock().unwrap_or_else(|e| e.into_inner()) = RemoteState::Failed(reason);
                 return false;
             }
         };
@@ -1442,7 +1442,7 @@ impl Output {
         // (and fail again) at once: `open` would otherwise connect anew.
         let Some(source) = self.take_source() else {
             self.remote_retry = false;
-            *status.remote.lock().unwrap() = RemoteState::Failed(destination::describe(kind, &anyhow::anyhow!("the audio wasn't handed over")));
+            *status.remote.lock().unwrap_or_else(|e| e.into_inner()) = RemoteState::Failed(destination::describe(kind, &anyhow::anyhow!("the audio wasn't handed over")));
             return false;
         };
         let bridge = Bridge::new(source, self.slot.clone(), status, true);
@@ -1453,7 +1453,7 @@ impl Output {
                 status.latency_ms.store(kind.latency().as_millis() as u32 + limiter::LOOKAHEAD_MS, Ordering::Relaxed);
                 status.cast_clock.store(kind == Kind::Chromecast, Ordering::Relaxed);
                 log::info!("audio: playing on {} speaker {name:?}", kind.label());
-                *status.remote.lock().unwrap() = RemoteState::Playing;
+                *status.remote.lock().unwrap_or_else(|e| e.into_inner()) = RemoteState::Playing;
                 self.remote = Some(stream);
                 true
             }
@@ -1461,7 +1461,7 @@ impl Output {
             Err(e) => {
                 log::warn!("audio: {}: {e:#}", kind.label());
                 self.remote_retry = false;
-                *status.remote.lock().unwrap() = RemoteState::Failed(destination::describe(kind, &e));
+                *status.remote.lock().unwrap_or_else(|e| e.into_inner()) = RemoteState::Failed(destination::describe(kind, &e));
                 false
             }
         }
@@ -1480,7 +1480,7 @@ impl Output {
             // A sound card playing goes on till the speakers are ready (`connected`).
             self.remote = None;
             self.device = Some(key.clone());
-            *status.remote.lock().unwrap() = RemoteState::Connecting;
+            *status.remote.lock().unwrap_or_else(|e| e.into_inner()) = RemoteState::Connecting;
             if let Some(going) = self.handshake.clone().filter(|(k, _)| *k == key) {
                 self.connecting = Some(going);
                 return true;
@@ -1500,7 +1500,7 @@ impl Output {
                 self.connecting = None;
                 self.handshake = None;
                 self.remote_retry = false;
-                *status.remote.lock().unwrap() = RemoteState::Failed(destination::describe(kind, &e.into()));
+                *status.remote.lock().unwrap_or_else(|e| e.into_inner()) = RemoteState::Failed(destination::describe(kind, &e.into()));
             } else {
                 return true;
             }
@@ -2048,7 +2048,7 @@ impl rodio::Source for Bridge {
 impl Drop for Bridge {
     fn drop(&mut self) {
         if let Some(source) = self.inner.take() {
-            *self.slot.lock().unwrap() = Some(source);
+            *self.slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(source);
         }
     }
 }
@@ -2147,7 +2147,7 @@ fn run(
             std::thread::spawn(move || {
                 let _ = sender.send(stream::decoder(shared, true));
             });
-            *prepared.lock().unwrap() = Some(receiver);
+            *prepared.lock().unwrap_or_else(|e| e.into_inner()) = Some(receiver);
         }
         prepared
     };
@@ -2694,18 +2694,18 @@ fn run(
                 if let Some(s) = shared.clone() {
                     // One builder at a time, always for the latest seek: a burst of seeks
                     // (a jam catching up) mustn't pile up threads waiting on the download.
-                    *seek_job.lock().unwrap() = Some(SeekJob { shared: s, prepared: prepared_seek.clone(), pos, live, generation: current, seek: seek_seq });
+                    *seek_job.lock().unwrap_or_else(|e| e.into_inner()) = Some(SeekJob { shared: s, prepared: prepared_seek.clone(), pos, live, generation: current, seek: seek_seq });
                     if !seek_busy.swap(true, Ordering::AcqRel) {
                         let (job, busy, tx, events) = (seek_job.clone(), seek_busy.clone(), tx.clone(), events.clone());
                         std::thread::spawn(move || {
                             loop {
-                                let next = job.lock().unwrap().take();
+                                let next = job.lock().unwrap_or_else(|e| e.into_inner()).take();
                                 match next {
                                     Some(j) => build_seek(j, &job, &tx, &events),
                                     None => {
                                         busy.store(false, Ordering::Release);
                                         // A seek that came in just now finds `busy` already false, or is taken here.
-                                        if job.lock().unwrap().is_none() || busy.swap(true, Ordering::AcqRel) {
+                                        if job.lock().unwrap_or_else(|e| e.into_inner()).is_none() || busy.swap(true, Ordering::AcqRel) {
                                             break;
                                         }
                                     }
@@ -2738,7 +2738,7 @@ fn run(
                     };
                     output.remote_retry = false;
                     output.notice = Some(reason.to_owned());
-                    *status.remote.lock().unwrap() = RemoteState::Failed(reason.to_owned());
+                    *status.remote.lock().unwrap_or_else(|e| e.into_inner()) = RemoteState::Failed(reason.to_owned());
                 }
                 let heard = left_cast(&output, &status, &song_ms, position_start, current);
                 output.open(tx.clone(), &status);
@@ -2768,7 +2768,7 @@ fn run(
                 // as it is. A retry after a failure still connects: `remote_retry` is on
                 // again, and the card in use isn't the speakers.
                 if to != output.destination {
-                    *status.remote.lock().unwrap() = RemoteState::Idle;
+                    *status.remote.lock().unwrap_or_else(|e| e.into_inner()) = RemoteState::Idle;
                 }
                 output.destination = to;
                 output.remote_retry = true;
@@ -3868,7 +3868,7 @@ mod tests {
         let want = samples.iter().enumerate().map(|(n, s)| limiter.process(eq.process(*s, n % 2), n % 2));
         assert!(bridge.take(samples.len()).map(f32::to_bits).eq(want.map(f32::to_bits)));
         // Given back once dropped.
-        assert!(slot.lock().unwrap().is_some());
+        assert!(slot.lock().unwrap_or_else(|e| e.into_inner()).is_some());
     }
 
     #[test]

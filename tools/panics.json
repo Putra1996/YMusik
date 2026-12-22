@@ -15,7 +15,7 @@
  "src/audio.rs": {
   "expect": 1,
   "unreachable": 1,
-  "unwrap": 32
+  "unwrap": 7
  },
  "src/audio/improve.rs": {
   "unwrap": 1
@@ -67,7 +67,7 @@
  },
  "src/images.rs": {
   "panic": 1,
-  "unwrap": 30
+  "unwrap": 8
  },
  "src/jam.rs": {
   "unwrap": 1
@@ -139,15 +139,14 @@
   "unwrap": 3
  },
  "src/stream.rs": {
-  "unwrap": 32
+  "unwrap": 2
  },
  "src/theme.rs": {
   "unwrap": 28
  },
  "src/transfer/mod.rs": {
   "expect": 1,
-  "unreachable": 1,
-  "unwrap": 29
+  "unreachable": 1
  },
  "src/transfer/spotify.rs": {
   "expect": 1,

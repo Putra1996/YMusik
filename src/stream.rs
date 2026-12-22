@@ -399,10 +399,10 @@ impl Shared {
         // (An Ogg may hold FLAC instead, saved from one of the user's sources.)
         let opus = opus_container(&data);
         let shared = Self::new(total, duration_ms, loudness_db, opus, false);
-        let n = shared.inner.lock().unwrap().blocks.len();
+        let n = shared.inner.lock().unwrap_or_else(|e| e.into_inner()).blocks.len();
         let blocks: Vec<Option<Bytes>> = (0..n).map(|i| Some(data.slice(block_start(i) as usize..block_start(i + 1).min(total) as usize))).collect();
         {
-            let mut inner = shared.inner.lock().unwrap();
+            let mut inner = shared.inner.lock().unwrap_or_else(|e| e.into_inner());
             inner.blocks = blocks;
             inner.windowed = false;
             inner.ever = vec![true; n];
@@ -414,7 +414,7 @@ impl Shared {
 
     /// The whole file, once every block has arrived (a download nobody's reading).
     pub fn bytes(&self) -> Option<Vec<u8>> {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let mut out = Vec::with_capacity(self.total as usize);
         for b in &inner.blocks {
             out.extend_from_slice(b.as_ref()?);
@@ -424,13 +424,13 @@ impl Shared {
 
     /// Every block is in memory: readers never wait and the buffer can be replayed.
     pub fn is_complete(&self) -> bool {
-        self.inner.lock().unwrap().blocks.iter().all(Option::is_some)
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).blocks.iter().all(Option::is_some)
     }
 
     /// How much of the song's start is in memory, unbroken: reading that far won't wait
     /// on the download. (Estimated from its bytes, outside HLS.)
     pub fn head_in_memory(&self) -> Duration {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let n = inner.blocks.iter().take_while(|b| b.is_some()).count();
         let secs = match &self.segments {
             _ if n == inner.blocks.len() => self.length_ms() as f64 / 1000.0,
@@ -444,7 +444,7 @@ impl Shared {
     /// from the start. `at` is where the last reader to read was placed: in a file, that
     /// says which block it's in.
     pub fn in_memory_from(&self, at: Duration) -> Duration {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let first = match &self.segments {
             Some(starts) => starts.partition_point(|&s| s <= at.as_secs_f64()).saturating_sub(1),
             None => inner.want,
@@ -469,7 +469,7 @@ impl Shared {
     /// audio callback on the network right after handoff.
     pub fn warm_head(&self, max_wait: Duration) {
         let deadline = std::time::Instant::now() + max_wait;
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let need = HEAD_BLOCKS.min(inner.blocks.len());
         while !inner.cancelled && inner.error.is_none() && (0..need).any(|i| inner.blocks[i].is_none()) {
             let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) else {
@@ -490,23 +490,23 @@ impl Shared {
 
     /// Why the download stopped early, if it failed.
     pub fn error(&self) -> Option<String> {
-        self.inner.lock().unwrap().error.clone()
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).error.clone()
     }
 
     /// The download failed on HTTP 403s that fresh URLs didn't get past.
     pub fn refused(&self) -> bool {
-        self.inner.lock().unwrap().refused
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).refused
     }
 
     /// Runs `f` when the download fails on HTTP 403s that fresh URLs didn't get past, as
     /// it fails: before a reader hears of it.
     pub fn on_refused(&self, f: impl FnOnce() + Send + 'static) {
-        *self.on_refused.lock().unwrap() = Some(Box::new(f));
+        *self.on_refused.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(f));
     }
 
     /// Runs `f` when the download fails, as it fails: before a reader hears of it.
     pub fn on_failed(&self, f: impl FnOnce() + Send + 'static) {
-        *self.on_failed.lock().unwrap() = Some(Box::new(f));
+        *self.on_failed.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(f));
     }
 
     /// `on_refused` was told: this download's refusal is on record.
@@ -515,11 +515,11 @@ impl Shared {
     }
 
     pub fn mark_after_bot_check(&self) {
-        self.inner.lock().unwrap().after_bot_check = true;
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).after_bot_check = true;
     }
 
     pub fn failure(&self) -> Option<DownloadFailure> {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         Some(DownloadFailure {
             reason: inner.error.as_ref()?.clone(),
             offer_backup: inner.after_bot_check && inner.refused,
@@ -529,18 +529,18 @@ impl Shared {
     /// A block a reader may need now is still to come (a windowed file counts only its
     /// window): downloads in the background make way for it.
     pub fn filling(&self) -> bool {
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         !inner.cancelled && inner.error.is_none() && (0..inner.limit).any(|i| inner.blocks[i].is_none() && inner.in_window(i))
     }
 
     /// Stopped with `cancel`: skipped, or a prefetch that was superseded.
     pub fn cancelled(&self) -> bool {
-        self.inner.lock().unwrap().cancelled
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).cancelled
     }
 
     /// Stop downloading (e.g. a prefetch that was superseded).
     pub fn cancel(&self) {
-        self.inner.lock().unwrap().cancelled = true;
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).cancelled = true;
         self.ready.notify_all();
         self.changed.notify_waiters();
     }
@@ -553,7 +553,7 @@ impl Shared {
             tokio::pin!(changed);
             changed.as_mut().enable();
             {
-                let inner = self.inner.lock().unwrap();
+                let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
                 if inner.cancelled || inner.error.is_some() {
                     return;
                 }
@@ -566,7 +566,7 @@ impl Shared {
     /// the bandwidth there is, until that has come (`put`): whether it plays from there is
     /// told by that one (`look`), in the time there is for it, and one in hi-res is large.
     fn claim(&self) -> Claim {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if inner.cancelled || inner.error.is_some() {
             return Claim::Done;
         }
@@ -596,7 +596,7 @@ impl Shared {
     /// file that large is, and once they'd be more than is kept whole of a file (as many as
     /// there are, of the largest so far), only those near a reader are kept.
     fn take_in(&self, idx: usize, size: usize) -> anyhow::Result<()> {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if !inner.ever[idx] {
             inner.came += size as u64;
         }
@@ -612,7 +612,7 @@ impl Shared {
     }
 
     fn put(&self, idx: usize, data: Bytes) {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if idx == 0 && self.fragments.is_some() && !inner.ever[0] {
             // The workers that waited for it (`claim`) see to the others now.
             self.changed.notify_waiters();
@@ -645,20 +645,20 @@ impl Shared {
         log::error!("download failed: {err}");
         // Told first, and any other worker's failure waits for it: the song may be reopened
         // as soon as its reader hears.
-        let mut hook = self.on_refused.lock().unwrap();
+        let mut hook = self.on_refused.lock().unwrap_or_else(|e| e.into_inner());
         if for_good && let Some(tell) = hook.take() {
             tell();
             self.refusal_told.store(true, std::sync::atomic::Ordering::Release);
         }
         drop(hook);
-        let mut hook = self.on_failed.lock().unwrap();
+        let mut hook = self.on_failed.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(tell) = hook.take() {
             tell();
         }
         drop(hook);
         FAIL_FROM.store(usize::MAX, std::sync::atomic::Ordering::Relaxed);
         self.failed.store(true, std::sync::atomic::Ordering::Release);
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         inner.error = Some(err);
         inner.refused = refused;
         drop(inner);
@@ -669,7 +669,7 @@ impl Shared {
     /// How much of the file is in memory, for other modules' tests.
     #[cfg(test)]
     pub fn held_bytes(&self) -> u64 {
-        self.inner.lock().unwrap().blocks.iter().flatten().map(|b| b.len() as u64).sum()
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).blocks.iter().flatten().map(|b| b.len() as u64).sum()
     }
 
     /// `put`, for other modules' tests.
@@ -681,7 +681,7 @@ impl Shared {
     /// `data`, the whole file, in the blocks it comes in, for other modules' tests.
     #[cfg(test)]
     pub fn split_for_test(&self, data: &[u8]) -> Vec<Bytes> {
-        let n = self.inner.lock().unwrap().blocks.len();
+        let n = self.inner.lock().unwrap_or_else(|e| e.into_inner()).blocks.len();
         (0..n).map(|i| Bytes::copy_from_slice(&data[block_start(i) as usize..(block_start(i + 1) as usize).min(data.len())])).collect()
     }
 
@@ -1362,7 +1362,7 @@ impl StreamReader {
     fn peeking(shared: Arc<Shared>) -> Self {
         let id = Self::next_id();
         {
-            let mut inner = shared.inner.lock().unwrap();
+            let mut inner = shared.inner.lock().unwrap_or_else(|e| e.into_inner());
             inner.readers += 1;
             inner.wants.push((id, 0));
         }
@@ -1384,7 +1384,7 @@ impl StreamReader {
     fn open(shared: Arc<Shared>, looking: bool) -> Self {
         let id = Self::next_id();
         {
-            let mut inner = shared.inner.lock().unwrap();
+            let mut inner = shared.inner.lock().unwrap_or_else(|e| e.into_inner());
             inner.readers += 1;
             inner.limit = inner.blocks.len();
             inner.played |= !looking;
@@ -1400,7 +1400,7 @@ impl Drop for StreamReader {
         if self.in_memory {
             return;
         }
-        let mut inner = self.shared.inner.lock().unwrap();
+        let mut inner = self.shared.inner.lock().unwrap_or_else(|e| e.into_inner());
         inner.readers -= 1;
         inner.wants.retain(|&(id, _)| id != self.id);
         if inner.readers == 0 {
@@ -1425,7 +1425,7 @@ impl StreamReader {
 
     /// Block `idx`, once it's here; an error if the download failed or stopped first.
     pub fn block_at(&mut self, idx: usize) -> io::Result<Bytes> {
-        let mut inner = self.shared.inner.lock().unwrap();
+        let mut inner = self.shared.inner.lock().unwrap_or_else(|e| e.into_inner());
         if self.in_memory {
             return inner.blocks.get(idx).cloned().flatten().ok_or_else(|| io::Error::other("not in memory"));
         }
@@ -1517,7 +1517,7 @@ impl Shared {
         if self.opus || self.feed || self.segments.is_some() || self.is_complete() {
             return InMemory::Now;
         }
-        let inner = self.inner.lock().unwrap();
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         // (Without its start, nothing can be read of it anyway.)
         let Some(head) = inner.blocks.first().cloned().flatten() else { return InMemory::Now };
         // As `decoder_over` reads it: what isn't MP3, FLAC, WAV nor Ogg is read as an MP4.
@@ -2835,7 +2835,7 @@ mod tests {
                 shared.put(i, bytes::Bytes::from_static(b"x"));
                 reader.block_at(i).unwrap();
             }
-            let held: Vec<usize> = shared.inner.lock().unwrap().blocks.iter().enumerate().filter(|(_, b)| b.is_some()).map(|(i, _)| i).collect();
+            let held: Vec<usize> = shared.inner.lock().unwrap_or_else(|e| e.into_inner()).blocks.iter().enumerate().filter(|(_, b)| b.is_some()).map(|(i, _)| i).collect();
             held
         };
         assert_eq!(buffer(100_000).len(), 100);
@@ -2863,7 +2863,7 @@ mod tests {
         let dash = super::probe_dash(&format!("http://{}/song.mpd", on.addr), true).await.unwrap();
         let shared = super::Shared::fragmented(dash.starts.clone(), dash.length, dash.track.clone(), false);
         // As if one of 10 MB had come.
-        shared.inner.lock().unwrap().largest = 10 * 1024 * 1024;
+        shared.inner.lock().unwrap_or_else(|e| e.into_inner()).largest = 10 * 1024 * 1024;
         tokio::spawn(super::download_fragments(dash.urls, true, shared.clone(), None));
         tokio::task::spawn_blocking(move || {
             let mut d = super::decoder(shared.clone(), false).unwrap();
@@ -2871,7 +2871,7 @@ mod tests {
             for to in [0, 30_250, 12_000, 49_999] {
                 d.try_seek(Duration::from_secs_f64(to as f64 / 8000.0)).unwrap();
                 assert!(d.by_ref().eq(song.samples(to)), "from {to}");
-                assert!(shared.inner.lock().unwrap().blocks.iter().flatten().count() <= 5);
+                assert!(shared.inner.lock().unwrap_or_else(|e| e.into_inner()).blocks.iter().flatten().count() <= 5);
             }
             // Opened anew to seek, as playback does when its output changes.
             let mut d = super::decoder(shared, true).unwrap();
