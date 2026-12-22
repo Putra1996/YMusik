@@ -15,14 +15,18 @@ dicatat di sini sesuai syarat lisensi.
 | # | Temuan | Tingkat | Status |
 |---|--------|---------|--------|
 | K-1 | `rquickjs` 0.14.0 menarik quickjs-ng dengan use-after-free & heap overflow (RUSTSEC-2026-0709). QuickJS dipakai untuk menjalankan JavaScript dari YouTube | **Kritis** | **Diperbaiki** (naik ke 0.15.0) |
-| T-1 | Kanal kontrol Chromecast mematikan verifikasi TLS dan hostname | Tinggi (LAN) | Dilaporkan, belum diubah |
-| T-2 | Updater menerima aset rilis tanpa digest SHA-256 (hanya peringatan di log) | Sedang | **Diperbaiki** (gagal-tertutup + dev hook) |
+| T-1 | Kanal kontrol Chromecast mematikan verifikasi TLS dan hostname | Tinggi (LAN) | **Diperbaiki** (pin sertifikat saat koneksi pertama) |
+| T-2 | Updater menerima aset rilis tanpa digest SHA-256 (hanya peringatan di log); `tar -xf` tanpa pemeriksaan isi arsip | Sedang | **Diperbaiki** (gagal-tertutup + arsip divalidasi + dev hook) |
 | T-3 | `glib` 0.18.5 unsound (RUSTSEC-2024-0429), lewat `wry`/`tao` | Rendah | Tidak bisa diperbaiki dari sini |
 | T-4 | 11 advisory "unmaintained" untuk tumpukan GTK 0.18 / GTK 3 (lewat `wry`, `tao`, `tray-icon`) | Rendah | Tertahan di upstream `wry`/`tao` |
 | T-5 | `directories` 6.0.0 unmaintained (RUSTSEC-2020-0054), dipakai langsung di 5 tempat | Rendah | **Diperbaiki** (modul `src/paths.rs`, crate dilepas) |
 | T-6 | `SECURITY.md` masih menyebut 0.3.x sebagai versi yang didukung, padahal aplikasi 0.5.0 | Rendah | **Diperbaiki** |
 | T-7 | CI Advisories upstream gagal pada commit target — persis karena K-1 | — | **Terjelaskan** |
-| R-1 | 179 pemakaian `unsafe`, 3.116 `unwrap`/`expect`/`panic!` di `src/` | Catatan | Sebagian wajar (FFI Win32/CoreGraphics, test) |
+| R-1 | 179 pemakaian `unsafe`, 1.402 `unwrap`/`expect`/`panic!` di luar test di `src/` | Catatan | Sebagian wajar (FFI Win32/CoreGraphics, mutex); dijaga ratchet `tools/panics.py` |
+| T-8 | Kode room Jam 6 karakter (31⁶ ≈ 887 juta) dan percobaan gabung tidak dibatasi per-IP | Sedang | Dilaporkan (perlu ubah klien + server + tautan lama) |
+| T-9 | Judul/artis/album/durasi lagu dikirim ke `lyrics.aerimusic.app`; ada JWT tersimpan | Rendah (privasi) | Dilaporkan, bisa dimatikan (`YTM_LYRICS_SERVER=off`) |
+| T-10 | 127 `lock().unwrap()` di `backend.rs`: satu panik = mutex poisoned untuk semua thread | Sedang | Dilaporkan; ratchet mencegah bertambah |
+| T-11 | Id anggota Jam dibuat dengan `js_sys::Math::random()` (bukan CSPRNG) | Rendah | Dilaporkan |
 
 Kesimpulan singkat: satu masalah keamanan nyata dan **dapat dieksploitasi** (K-1) sudah ditambal,
 dua temuan lain (T-2, T-5) sudah dikerjakan sampai ada test-nya, dan sisanya pekerjaan yang perlu
@@ -144,9 +148,9 @@ Dengan bump ini, cek yang sama kembali hijau (lihat §5).
 
 ## 4. Temuan
 
-### T-1 (Tinggi, lokal): verifikasi TLS Chromecast dimatikan
+### T-1 (Tinggi, lokal) — diperbaiki: verifikasi TLS Chromecast dimatikan
 
-`src/chromecast.rs:262`
+`src/chromecast.rs:262` (sebelum perbaikan)
 
 ```rust
 let tls = native_tls::TlsConnector::builder()
@@ -155,13 +159,33 @@ let tls = native_tls::TlsConnector::builder()
     .build()?;
 ```
 
-Kanal kontrol Cast memakai sertifikat self-signed perangkat, jadi ini praktik umum — tapi efeknya:
-siapa pun di jaringan lokal yang sama bisa menyamar sebagai speaker (ARP/DNS spoofing) dan
-mengambil alih kanal itu, termasuk menyuntik perintah `LOAD` dengan URL media lain, atau membaca
-metadata yang dikirim ke speaker. Rekomendasi: pin sertifikat perangkat saat pairing (simpan
-fingerprint di state, bandingkan tiap koneksi) dan tetap izinkan self-signed hanya untuk fingerprint
-yang sudah dikenal. Belum diubah karena tanpa perangkat Cast untuk uji, perubahan ini berisiko
-membuat casting gagal total.
+**Akar masalah.** Speaker Cast memakai sertifikat yang ditandatangani CA perangkat Google, bukan CA
+web, dan tidak ada nama host yang bisa dicocokkan dengan alamat IP di LAN. Upstream karena itu
+mematikan kedua pemeriksaan di `Channel::open`. Akibatnya handshake TLS di kanal kontrol tidak
+membuktikan apa pun: siapa pun di jaringan yang sama bisa menjawab di alamat speaker (ARP/DNS
+spoofing) dan mengambil alih kanal itu — termasuk mengirim `LOAD` ke URL media lain, atau membaca
+metadata yang dikirim ke speaker.
+
+**Perbaikan.** Pin sertifikat per alamat IP speaker (trust on first use):
+
+- `src/certpin.rs` (**baru**, hanya std, 4 test): `verdict()` dengan tiga hasil — belum pernah
+  dilihat, sama, berbeda — plus `load()`/`save()` untuk `cast-certs.txt` di data dir, satu baris
+  `alamat sidik-jari` (SHA-256 hex) per speaker. Baris yang tidak terbaca dilewati tanpa membuang
+  sisanya, dan penulisan lewat `.new` + `rename` supaya file lama tidak pernah setengah jadi.
+- `src/chromecast.rs`: `pin()` dipanggil tepat setelah `connect("cast", tcp)`, sebelum pesan
+  pertama. Sertifikat peer diambil (`peer_certificate()`), di-SHA-256, lalu: sama dengan yang
+  dicatat → lanjut; belum ada catatan → dicatat; berbeda → koneksi ditolak, dengan pesan yang
+  menyebut file yang harus dihapus kalau speakernya memang di-reset.
+- Verifikasi TLS yang longgar tetap ada **hanya** di jalur ini, karena di handshake-nya memang tidak
+  ada yang bisa diperiksa; yang menutup lubangnya adalah perbandingan sidik jari.
+
+**Batas yang jujur.** TOFU tidak mengautentikasi koneksi pertama: penyusup aktif yang sudah ada di
+jaringan sebelum aplikasi pertama kali bicara dengan speaker itu tetap bisa mendaratkan
+sertifikatnya. Setelah itu tertutup, dan itu skenario yang realistis (serangan sesudah pairing).
+Kalau speaker berganti alamat IP (DHCP), sidik jari lamanya menempel di alamat lama dan koneksi
+ditolak sekali; hapus barisnya, atau jalankan dengan `YTM_CAST_CERTS=off` untuk mematikan
+pemeriksaan. **Belum diuji dengan perangkat Cast sungguhan** — tidak ada di sandbox ini; yang
+dibuktikan CI adalah kompilasi jalur ini di Linux/Windows dan test `certpin` yang lulus.
 
 ### T-2 (Sedang) — diperbaiki: updater menerima aset tanpa digest
 
@@ -184,6 +208,20 @@ Yang **belum** diubah: `unzip_exe` (`src/update.rs:1029`) tetap memanggil `tar -
 isinya adalah file yang dipublikasikan GitHub, jadi risikonya sebatas kepercayaan pada rilis itu;
 kalau ingin lebih ketat, langkah berikutnya adalah menolak member arsip yang berisi `..` atau
 symlink keluar folder.
+
+**Arsip update (lanjutan T-2).** `unzip_exe` dulu langsung menjalankan `tar -xf` ke folder
+aplikasi. Sekarang isi arsip dibaca lebih dulu (`tar -tf`) dan **setiap** nama harus lolos
+`safe_member()`: bukan jalur absolut, tidak punya komponen `..` (garis miring maupun backslash —
+nama arsip dari sistem lain bisa memakai keduanya), bukan drive Windows (`C:`), bukan jalur UNC.
+Satu nama saja yang keluar folder membuat arsipnya ditolak sebelum apa pun diekstrak, jadi
+`../../.bashrc` tidak mungkin ditulis. Ekstraksi tetap ke folder baru yang kosong
+(`remove_dir_all` + `create_dir_all`), jadi file aplikasi yang lama tidak ditimpa.
+
+`--no-same-owner` sengaja **tidak** ditambahkan: aplikasi berjalan sebagai user biasa (kepemilikan
+tidak bisa dipulihkan), flag itu tidak dikenal `tar` busybox, dan tarball-nya sendiri berasal dari
+rilis GitHub yang sudah dicocokkan SHA-256 sebelum diunduh (bagian pertama T-2) — jadi risikonya
+mematahkan updater di distro kecil lebih besar daripada manfaatnya. Ada test
+`an_archive_with_a_way_out_of_its_folder_is_refused` untuk 18 bentuk nama.
 
 ### T-3, T-4 (Rendah): tumpukan GTK 0.18 dari `wry`
 
@@ -212,14 +250,74 @@ entri `directories` yang hilang, karena `dirs-sys`/`option-ext` masih dipakai `d
 direktori yang dimatikan dengan `$HOME/`) serta test path data dijalankan langsung di mesin audit
 (`rustc --test src/paths.rs`: 6 test lulus), dan ikut dijalankan lagi oleh CI.
 
+### T-8 (Sedang, dilaporkan): kode room Jam bisa ditebak
+
+`server/src/lib.rs:33` menerima kode 6 karakter dari alfabet 31 (`ABCDEFGHJKMNPQRSTUVWXYZ23456789`,
+tanpa `I`/`O`/`0`/`1` supaya tidak salah baca): 31⁶ ≈ 887 juta kemungkinan. Relay-nya sendiri ketat —
+batas 16 anggota, frame maksimum 256 KiB, `state`/`tick`/`control`/`end` hanya diterima dari host,
+tiap track divalidasi (`clean_track` memaksa `id`/`stands_for` berupa video id YouTube dan membuang
+gambar yang bukan dari host gambar YouTube), pelambatan token bucket 20 burst / 5 per detik per
+socket, dan host otomatis berpindah ke anggota terlama saat host keluar. **Yang tidak ada adalah
+pembatasan percobaan gabung**: tidak per IP, tidak per room. Dengan ~1.000 room aktif, penyerang
+yang menembak, katakanlah, 10 permintaan/detik akan masuk ke salah satu room dalam hitungan jam, lalu
+mendengar apa yang diputar di sana.
+
+Ini tidak saya ubah karena perbaikannya menyentuh tiga hal sekaligus: panjang kode di klien
+(`src/jam.rs` `CODE_LEN`), validasi di server, dan tautan `jam.aerimusic.app/XXXXXX` yang sudah
+tersebar. Arah yang benar: 8 karakter (31⁸ ≈ 852 miliar) atau pembatas percobaan per IP di Worker.
+Sampai itu dikerjakan, room Jam harus dianggap "bisa ditemukan orang", bukan rahasia.
+
+### T-9 (Rendah, privasi, dilaporkan): metadata lagu ke server lirik pihak ketiga
+
+`src/lyrics.rs:31` memakai `https://lyrics.aerimusic.app/` (milik upstream, bukan milik fork ini).
+Untuk setiap lagu, `song`, `artist`, `album`, `duration`, dan video id dikirim ke sana, dan server
+itu mengembalikan JWT yang disimpan di `lyrics_jwt` di data dir untuk permintaan berikutnya. Jadi
+server itu tahu lagu apa yang didengarkan, kapan, dari IP mana.
+
+Bisa dimatikan: `YTM_LYRICS_SERVER=off` (sudah ada test-nya, `lyrics_route(Some("off"), …)`), dan
+`YTM_LYRICS_SERVER` juga bisa diarahkan ke instance sendiri. Saran untuk fork ini: sebutkan di
+README bahwa lirik memakai layanan pihak ketiga dan cara mematikannya; jangan diubah diam-diam
+karena itu fitur utama ("Better Lyrics"). Tidak ada masalah keamanan di sini: rute dan token hanya
+dikirim ke base URL yang dikonfigurasi, bukan ke host yang datang dari respons.
+
+### T-10 (Sedang, dilaporkan): satu panik di `backend.rs` menjatuhkan semuanya
+
+127 dari 389 titik panik `backend.rs` adalah `lock().unwrap()` pada `Mutex` bersama. Kalau satu
+thread panik saat memegang lock, mutex-nya poisoned dan seluruh thread lain ikut panik di
+`lock().unwrap()` yang sama — pemutar musik yang mestinya hanya kehilangan satu halaman menjadi
+mati. Perbaikan yang benar adalah `lock().unwrap_or_else(|e| e.into_inner())` (data state tetap
+konsisten karena semuanya nilai sederhana) atau `parking_lot` yang tidak punya poisoning, tapi itu
+ratusan titik dan tidak bisa dibuktikan tanpa menjalankan aplikasinya — jadi dicatat, bukan
+ditambal. Untuk sekarang yang dijaga adalah agar tidak bertambah (R-1, `tools/panics.py`).
+
+### T-11 (Rendah, dilaporkan): id anggota Jam dari PRNG non-kriptografis
+
+`server/src/lib.rs:417` `random_id()` memakai `js_sys::Math::random()`. Id itu dipakai untuk
+membandingkan siapa host (`meta.host == me.id`), tetapi id selalu **diberikan** server dan tidak
+pernah diterima dari klien, jadi menebaknya tidak memberi hak host. Yang perlu diperbaiki kalau
+nanti id dipakai untuk hal lain: pakai `crypto.getRandomValues` (lewat `web_sys`) atau `uuid`.
+
 ### R-1: `unsafe` dan `unwrap`
 
 179 `unsafe` di `src/` (terbanyak `ui/titlebar.rs` 16, `ui/mini.rs` 15, `appicon.rs` 13,
 `deeplink.rs` 12, `shader.rs`, `media/thumbbar.rs`, `macos.rs`, `occluded.rs`), hampir semuanya FFI
-Win32/CoreGraphics/Skia dan pemanggilan mentah `qjs::`. 3.116 `unwrap`/`expect`/`panic!`, sebagian
-besar di test. Ini bukan temuan yang bisa "diperbaiki" sekaligus; usulan konkret ada di §7.
+Win32/CoreGraphics/Skia dan pemanggilan mentah `qjs::`.
 
----
+Untuk panik, angkanya sekarang dihitung, bukan dikira-kira: **1.402** `unwrap`/`expect`/`panic!`/
+`unreachable!`/`todo!` di kode non-test `src/`, di 80 file. Terbanyak `backend.rs` 389,
+`ui/lists.rs` 112, `ytdlp.rs` 108, `appicon.rs` 101. Yang paling berbahaya bukan jumlahnya,
+melainkan bentuknya: **127** di antaranya `lock().unwrap()`, dan sebagian besar ada di `backend.rs`.
+Satu thread yang panik saat memegang mutex membuat mutex itu *poisoned*, dan setiap
+`lock().unwrap()` berikutnya ikut panik — satu bug di satu tempat menjatuhkan seluruh aplikasi,
+bukan satu fitur.
+
+`clippy::unwrap_used`/`expect_used` sebagai `warn` (rencana awal §7) **tidak bisa dipakai** di repo
+ini: keduanya lint `restriction`, jadi menyalakannya di 1.402 titik membuat `cargo clippy -D
+warnings` merah seketika, dan menurunkannya ke `allow` untuk sementara justru menyembunyikan titik
+baru. Yang dipakai sebagai gantinya adalah ratchet: `tools/panics.py` menghitung jumlahnya per file
+dan **gagal kalau ada file yang jumlahnya naik**, dengan anotasi `::error file=…` supaya
+pelanggarannya kelihatan di halaman PR tanpa membuka log. Baseline-nya `tools/panics.json`.
+Turun boleh kapan saja (`--update`), naik harus disengaja.
 
 ## 5. Yang benar-benar diverifikasi di audit ini
 
@@ -242,6 +340,15 @@ $ python3 tools/advisories.py Cargo.lock /tmp/advisory-db
 - Semua file yang diubah di-parse ulang dengan `rustc` (main.rs, update.rs, downloads.rs,
   vault.rs, transfer/mod.rs, transfer/spotify.rs): tidak ada error sintaks; sisa error hanya
   crate yang tidak tersedia di sandbox.
+- `src/certpin.rs` (T-1) dikompilasi dan dijalankan standalone di mesin ini: **4 test lulus**
+  (sidik jari pertama dicatat, yang sama diterima, yang berbeda ditolak, file bolak-balik utuh,
+  baris rusak dilewati).
+- `safe_member()` (T-2 arsip) diuji standalone: **1 test, 18 bentuk nama**, termasuk `../x`,
+  `..\x`, `/etc/…`, `C:\…`, `\\server\share\…`, dan nama yang hanya *mirip* (`..a`, `a..`).
+- `python3 tools/panics.py --check` di mesin ini: **1.402 titik panik di 80 file, tidak ada yang
+  bertambah**. Ratchet-nya diuji dengan menambahkan satu `.unwrap()` ke `src/lyrics.rs`: skrip
+  keluar 1 dengan anotasi `::error file=src/lyrics.rs,title=panic policy::22 -> 23`; setelah
+  dikembalikan, keluar 0.
 
 ### 5.1 Bagian yang sudah diaudit dan tidak ditemukan masalah
 
@@ -263,6 +370,19 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
 - **Deeplink jam** (`src/deeplink.rs`): hanya host yang ada di daftar (`aerimusic.app/jam`,
   `grapedjuice.github.io/ytm-rs/jam`), dan ada test untuk skema yang menyerupai
   (`aerimusic.app.evil.example`).
+- **Relay Jam** (`server/src/lib.rs`, dibaca penuh): kode room divalidasi terhadap alfabet sebelum
+  DO disentuh; `MAX_MEMBERS` 16; frame > 256 KiB ditolak (sebelum di-parse); `state`/`tick`/
+  `control`/`end` hanya dari host; setiap track di `state` dan `add`/`next` lewat `clean_track`
+  (id harus video id YouTube, `stands_for` juga, thumbnail hanya dari host gambar YouTube lewat
+  https); `pos` dibatasi ke rentang integer aman JS supaya lampiran socket tidak kehilangan
+  presisi; nama dibersihkan (karakter kontrol dibuang, 32 karakter, kosong → "Guest"); token bucket
+  per socket; ruang kosong dihapus lewat alarm setelah 5 menit; `send` yang gagal diabaikan
+  sehingga socket yang sedang menutup tidak menggagalkan broadcast. **Tidak ada** cara mengirim
+  perintah sebagai non-host, dan lampiran socket tidak bisa dipalsukan klien.
+- **Rute lirik** (`src/lyrics.rs`): base URL hanya dari konfigurasi (`YTM_LYRICS_SERVER`), `off`
+  benar-benar mematikan, `YTM_LYRICS_DIRECT` hanya memilih fallback; respons proxy diperiksa status
+  dan `x-cache` sebelum dipakai, dan kegagalan proxy memakai backoff (5 menit dengan fallback
+  langsung, 60 detik tanpa) alih-alih mengulang tiap lagu.
 
 ---
 
@@ -272,20 +392,28 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
 - Manifest & konfigurasi: `Cargo.toml`, `Cargo.lock`, `build.rs`, `flake.nix`, seluruh
   `.github/` (workflow + skrip labeler/rilis/nightly).
 - Dokumentasi: `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/`.
-- Substansi kode: `src/jsc.rs` (penuh), `src/update.rs` (bagian unduh/verifikasi/pasang, penuh),
-  `src/proxy.rs` (bagian awal + daftar fungsi), `src/vault.rs` (penuh), `src/chromecast.rs` (bagian TLS).
+- Substansi kode: `src/jsc.rs` (penuh), `src/update.rs` (bagian unduh/verifikasi/pasang/arsip,
+  penuh), `src/proxy.rs` (bagian awal + daftar fungsi), `src/vault.rs` (penuh), `src/chromecast.rs`
+  (TLS + kanal, penuh untuk jalur koneksi), `src/certpin.rs` (baru, penuh), `src/paths.rs` (baru,
+  penuh), `server/src/lib.rs` (penuh), `src/lyrics.rs` (rute, proxy, token), `src/deeplink.rs`,
+  `src/jam.rs` (kode room + URL server).
 - Dependency: pemetaan siapa-menarik-siapa untuk gtk/glib/dirs/paste/xml-rs/zvariant, dan
   pemeriksaan keseluruhan lock terhadap RustSec.
 
 **Belum ditelusuri baris-per-baris** (berurutan sesuai prioritas permukaan serangan):
-1. `src/backend.rs` (9.092 baris) — jembatan ke egui, jaringan, keputusan state.
+1. `src/backend.rs` (9.092 baris) — jembatan ke egui, jaringan, keputusan state. Baru diperiksa
+   secara struktural (pola `unwrap`/`lock`, `thread::spawn`, jalur perintah), bukan dibaca baris
+   per baris; temuannya T-10.
 2. `src/ytm.rs` (6.600) dan `src/innertube.rs` (512) — API YouTube, parsing respons, auth.
 3. `src/ytdlp.rs` (1.831) + `src/node.rs` (294) — eksekusi proses eksternal.
 4. `src/downloads.rs` (3.524), `src/downloads/moving*.rs` — nama file dari judul lagu (path traversal).
 5. `src/stream.rs` (3.303), `src/hls/`, `src/dash.rs`, `src/media.rs` — pemrosesan media & URL bertanda tangan.
-6. `src/lyrics.rs` (3.251), `src/translate.rs`, `src/lyrics_cache.rs` — proxy lirik pihak ketiga.
-7. `src/deeplink.rs` (675), `src/link.rs` (239), `src/open.rs` (166) — URL dari luar aplikasi.
-8. `src/jam.rs` (661) + `server/` (854) — relay "Listen together" (Cloudflare Worker).
+6. ~~`src/lyrics.rs` (3.251) — proxy lirik pihak ketiga.~~ Rute, proxy dan token selesai dibaca
+   (T-9). `src/translate.rs` dan `src/lyrics_cache.rs` belum.
+7. `src/deeplink.rs` sudah (host allowlist); `src/link.rs` (239) dan `src/open.rs` (166) belum —
+   URL dari luar aplikasi.
+8. ~~`src/jam.rs` (661) + `server/` (854) — relay "Listen together" (Cloudflare Worker).~~
+   Selesai dibaca; temuan T-8 dan T-11, sisanya bersih (§5.1).
 9. `src/transfer/` (Spotify: OAuth), `src/lastfm.rs`, `src/listenbrainz.rs`, `src/discord.rs` — token & data keluar.
 10. `src/sing/`, `src/recognize/` — model ONNX yang diunduh saat runtime.
 11. `src/ui/*` (≈45 ribu baris) — risiko utamanya panik, bukan kebocoran data.
@@ -297,16 +425,28 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
 1. ~~Konfirmasi build dari `.github/workflows/build.yml`.~~ Selesai: run `51084024020` (Linux,
    Windows, test, clippy) dan `RustSec advisories` hijau.
 2. ~~**T-2**: updater gagal-tertutup tanpa digest.~~ Selesai.
-3. ~~**T-5**: modul path internal, `directories` dilepas.~~ Selesai; tinggal menunggu CI membuktikan
-   `cargo build --locked` menerima `Cargo.lock` yang dipangkas.
-4. **T-1**: pin sertifikat Chromecast saat pairing.
-5. Arsip update: tolak member `..`/symlink di `unzip_exe`.
-6. Audit bertahap poin §6 nomor 1-8, dengan fokus: sanitasi nama file unduhan, argumen proses
-   eksternal, dan validasi URL dari deeplink/`link.rs`.
-7. Kebijakan panic: tambah `clippy::unwrap_used` dan `clippy::expect_used` sebagai `warn` khusus di
-   modul jaringan (`ytm`, `stream`, `update`, `lyrics`) supaya titik panik baru terlihat di review.
+3. ~~**T-5**: modul path internal, `directories` dilepas.~~ Selesai, terbukti di Linux dan Windows.
+4. ~~**T-1**: pin sertifikat Chromecast.~~ Selesai (`src/certpin.rs` + `pin()` di
+   `src/chromecast.rs`). Sisa: uji dengan perangkat Cast sungguhan — tidak ada di sini.
+5. ~~Arsip update: tolak member `..`/absolut/UNC di `unzip_exe`.~~ Selesai, dengan test.
+6. ~~Audit bertahap §6: relay Jam, rute lirik, sanitasi nama file, argumen proses eksternal,
+   validasi URL deeplink.~~ Relay Jam dan rute lirik selesai dibaca penuh (§5.1, T-8/T-9/T-11).
+   Nama file unduhan sudah benar sejak awal (§5.1). Yang **masih** terbuka: `src/link.rs`,
+   `src/open.rs`, `src/translate.rs`, dan pembacaan baris-per-baris `backend.rs`/`ytm.rs`.
+7. ~~Kebijakan panic.~~ `clippy::unwrap_used`/`expect_used` tidak bisa dipakai (lihat R-1); diganti
+   ratchet `tools/panics.py` + `tools/panics.json` yang jalan sebagai langkah pertama job
+   "Test and clippy", jadi titik panik baru memerahkan PR tanpa menunggu review.
 
----
+Yang tersisa, berurutan menurut nilai:
+
+8. **T-8**: kode room Jam 8 karakter atau pembatas percobaan per IP di Worker (klien + server +
+   tautan lama, jadi satu paket tersendiri).
+9. **T-10**: ganti `lock().unwrap()` di `backend.rs` dengan `unwrap_or_else(|e| e.into_inner())`,
+   file per file, dengan build CI sebagai penjaga.
+10. **T-9**: satu paragraf di README soal server lirik pihak ketiga dan cara mematikannya.
+11. `src/link.rs` dan `src/open.rs`: validasi URL yang dibuka dari luar aplikasi.
+12. Uji casting dengan perangkat sungguhan (T-1), dan `cargo test` untuk `src/server` (Worker)
+    yang saat ini tidak punya test otomatis.
 
 ## 8. Perubahan pada repo ini
 
@@ -316,11 +456,14 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
 | `Cargo.toml` | `rquickjs` 0.14.0 → 0.15.0 (K-1). |
 | `Cargo.lock` | Tiga entri `rquickjs*` ke 0.15.0 dengan checksum resmi dari index crates.io; entri `directories` dipangkas (T-5). |
 | `src/paths.rs` | **Baru.** Data dir + folder musik per platform, pengganti `directories` (T-5), dengan test. |
-| `src/update.rs` | Rilis tanpa digest tidak diunduh dan tidak dipasang; dev hook `YTM_UPDATE_ALLOW_UNVERIFIED` (T-2), dengan test. |
+| `src/certpin.rs` | **Baru.** Pin sertifikat speaker Cast per alamat IP (T-1): `verdict`/`load`/`save`, hanya std, dengan 4 test. |
+| `src/chromecast.rs` | `pin()` setelah handshake TLS: sertifikat speaker di-SHA-256 dan dibandingkan dengan yang dicatat; yang berbeda ditolak (T-1). `YTM_CAST_CERTS=off` untuk mematikan. |
+| `src/update.rs` | Rilis tanpa digest tidak diunduh dan tidak dipasang; dev hook `YTM_UPDATE_ALLOW_UNVERIFIED` (T-2). Isi arsip dibaca dulu dan setiap nama wajib lolos `safe_member()` sebelum `tar -xf`; perintah `tar` disatukan di `tar_command()` (T-2 lanjutan). Dua test baru. |
 | `src/main.rs`, `src/vault.rs`, `src/downloads.rs`, `src/transfer/mod.rs`, `src/transfer/spotify.rs` | Memakai `paths::data_dir()` / `paths::audio_dir()` (T-5). |
 | `SECURITY.md` | Versi didukung 0.5.x, kanal pelaporan milik fork ini (T-6). |
 | `tools/advisories.py` | **Baru.** Pengecek advisory tanpa cargo/network ke crates.io, dengan daftar `IGNORED` beralasan. |
-| `.github/workflows/build.yml` | **Baru.** Test + clippy + cek advisory + build Linux/Windows (macOS tidak memblokir), artifact, dan rilis otomatis saat tag `v*`. |
+| `tools/panics.py`, `tools/panics.json` | **Baru.** Ratchet titik panik per file: gagal kalau ada file yang jumlahnya naik, dengan anotasi `::error`. Baseline 1.402 di 80 file (R-1). |
+| `.github/workflows/build.yml` | **Baru.** Langkah "Panic policy" (tanpa cargo, jalan lebih dulu) + test + clippy (dengan anotasi `::error`) + cek advisory + build Linux/Windows (macOS tidak memblokir), artifact, dan rilis otomatis saat tag `v*`. |
 | `.github/workflows/advisories.yml` | Ditulis ulang memakai `tools/advisories.py` (harian + saat dependency berubah). |
 | `.github/workflows/release.yml`, `pages.yml`, `tests.yml`, `pr-labels.yml` | Dihapus. `release.yml` upstream membuat rilis nightly harian dan butuh secret `LASTFM_*`; `pages.yml` men-deploy website yang gambarnya tidak ikut; `tests.yml` digantikan `build.yml`; `pr-labels.yml` memakai `pull_request_target` dengan izin tulis yang tidak diperlukan di fork ini. |
 | `AUDIT.md` | **Baru.** Dokumen ini. |
@@ -330,18 +473,26 @@ upstream. Fork ini hanya menambal satu dependency dan menambah perkakas audit.
 
 ## 9. Bukti build (GitHub Actions)
 
-Run terbaru: **`51099167537`** (commit `f514c29`).
+Run terbaru: **`51104833041`** (commit `3eb45eb`) — **success**, seluruh job yang dijalankan hijau.
 
 | Job | Hasil | Isi |
 |-----|-------|-----|
-| Test and clippy | ✅ | `cargo test --locked` — termasuk test baru `paths` dan `verification` — lalu `cargo clippy --locked --all-targets -- -D warnings` |
+| Test and clippy | ✅ | langkah **Panic policy** (`tools/panics.py`, 1.402 titik panik di 80 file, tidak ada yang naik), lalu `cargo test --locked` — termasuk test baru `certpin` (4) dan `an_archive_with_a_way_out_of_its_folder_is_refused` — lalu `cargo clippy --locked --all-targets -- -D warnings` |
 | Linux | ✅ | 73 MB: `aeri-0.5.0-linux-x86_64.tar.gz`, portable, `aeri_0.5.0_amd64.deb` |
-| Windows | ✅ | 23 MB: `aeri-portable-0.5.0-windows-x86_64.zip`; ini yang mengompilasi jalur Windows `src/paths.rs` |
+| Windows | ✅ | 23 MB: `aeri-portable-0.5.0-windows-x86_64.zip`; ini yang mengompilasi `paths::data_dir`, `certpin` dan `tar_command()` versi Windows (`System32\tar.exe`) |
 | RustSec advisories | ✅ | 0 vulnerability, 22 advisory diabaikan beralasan |
-| macOS | ⏳ bukan bagian run harian | runner macOS di repo ini dibatalkan sebelum mulai, jadi job-nya hanya jalan saat tag / `workflow_dispatch` dan tidak menahan job lain |
+| macOS | ⏭️ dilewati (bukan bagian run harian) | runner macOS di repo ini dibatalkan sebelum mulai, jadi job-nya hanya jalan saat tag / `workflow_dispatch` dan tidak menahan job lain |
 
-Run sebelumnya **`51084024020`** (commit `09f0684`) membuktikan bump `rquickjs` 0.15.0 build dan
-test-nya hijau di Linux dan Windows, sebelum perubahan T-2/T-5.
+Riwayat run yang membentuk hasil ini:
+
+| Run | Commit | Hasil | Yang dibuktikan |
+|-----|--------|-------|-----------------|
+| `51084024020` | `09f0684` | ✅ | bump `rquickjs` 0.15.0 build dan test-nya hijau di Linux + Windows, sebelum T-2/T-5 |
+| `51095785848` | `89591fa` | ❌ Windows | menangkap bug nyata: `env_dir` hanya ada di Unix, padahal `data_dir()` versi Windows memanggilnya |
+| `51096879295` | `3b332c8` | ❌ clippy | menangkap `clippy::never_loop` di `unescape` |
+| `51099167537` | `f514c29` | ✅ | T-2 (digest) + T-5 (paths) terbukti di Linux dan Windows |
+| `51102508454` | `12c76ab` | ✅ (macOS dilewati) | job macOS dipindah ke tag/manual dan dilepas dari `needs` rilis |
+| `51104833041` | `3eb45eb` | ✅ | T-1 (pin sertifikat), arsip update divalidasi, ratchet panic — Linux + Windows + clippy + advisory |
 
 Cara mengambil hasil build: repo → **Actions** → **Build** → run terbaru → **Artifacts**. Push tag
 `v*` melampirkan file yang sama ke GitHub Release.
@@ -351,4 +502,8 @@ Mac dengan `cargo build --release --target aarch64-apple-darwin` lalu `sh macos/
 
 Catatan lain: log job CI ada di `blob.core.windows.net`, yang tidak bisa diakses dari sandbox ini.
 Karena itu langkah Clippy di `build.yml` mengubah hasilnya menjadi anotasi check-run (terbaca lewat
-`api.github.com`) sebelum menggagalkan job.
+`api.github.com`) sebelum menggagalkan job, dan `tools/panics.py` menulis anotasi `::error` dengan
+nama file yang melanggar.
+
+Yang **tidak** dibuktikan CI: casting ke speaker Cast sungguhan (tidak ada perangkat), dan
+`src/sing/`, `src/recognize/` yang butuh model ONNX saat runtime.
