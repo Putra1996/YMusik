@@ -69,9 +69,9 @@ pub fn audio_dir() -> Option<PathBuf> {
 /// (lowercased there, which leaves it as it is here).
 const APP: &str = "ytm-rs";
 
-/// A directory named by the environment, if it's absolute: the XDG spec says a relative
-/// one is to be ignored.
-#[cfg(all(unix, not(target_os = "macos")))]
+/// A directory named by the environment (`XDG_DATA_HOME`, `%APPDATA%`, …), if it's
+/// absolute: the XDG spec says a relative one is to be ignored.
+#[cfg(not(target_os = "macos"))]
 fn env_dir(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).map(PathBuf::from).filter(|dir| dir.is_absolute())
 }
