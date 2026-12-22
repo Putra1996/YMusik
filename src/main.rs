@@ -14,6 +14,7 @@ mod quality;
 mod renderer;
 mod rtss;
 mod airplay;
+mod certpin;
 mod chromecast;
 mod art;
 mod audio;

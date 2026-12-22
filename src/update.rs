@@ -1031,21 +1031,17 @@ fn open_dmg(dmg: &Path, dir: &Path) -> anyhow::Result<PathBuf> {
 fn unzip_exe(zip: &Path, dir: &Path) -> anyhow::Result<PathBuf> {
     let _ = std::fs::remove_dir_all(dir);
     std::fs::create_dir_all(dir)?;
-    #[cfg(windows)]
-    let mut cmd = {
-        let system = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-        std::process::Command::new(system.join(r"System32\tar.exe"))
-    };
-    #[cfg(not(windows))]
-    let mut cmd = std::process::Command::new("tar");
-    cmd.arg("-xf").arg(zip).arg("-C").arg(dir);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    let status = cmd.status()?;
+    // What's in the archive is read first: an update is unpacked over the folder the app
+    // runs from, so an entry that climbs out of it (`../../.bashrc`, or a link written
+    // through to somewhere else) would put files anywhere the app can write. A release
+    // archive holds one top-level folder, and nothing above it.
+    let names = archive_members(zip)?;
+    anyhow::ensure!(
+        !names.is_empty() && names.iter().all(|name| safe_member(name)),
+        "{} isn't an update archive: it has entries outside its own folder",
+        zip.display()
+    );
+    let status = tar_command("-xf", zip, Some(dir)).status()?;
     #[cfg(windows)]
     let exe = dir.join("ytm-rs.exe");
     // Everything is in one top-level folder: the binary, or on macOS the app bundle.
@@ -1057,6 +1053,57 @@ fn unzip_exe(zip: &Path, dir: &Path) -> anyhow::Result<PathBuf> {
         .unwrap_or_else(|| dir.join("ytm-rs"));
     anyhow::ensure!(status.success() && exe.exists(), "couldn't unpack {}", zip.display());
     Ok(exe)
+}
+
+/// `tar`, wherever it is: Windows brings one with it, and everywhere else it's the system's.
+fn tar_command(flags: &str, zip: &Path, dir: Option<&Path>) -> std::process::Command {
+    #[cfg(windows)]
+    let mut cmd = {
+        let system = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+        std::process::Command::new(system.join(r"System32\tar.exe"))
+    };
+    #[cfg(not(windows))]
+    let mut cmd = std::process::Command::new("tar");
+    cmd.arg(flags).arg(zip);
+    if let Some(dir) = dir {
+        cmd.arg("-C").arg(dir);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// The names of what's in the archive, as it lists them.
+fn archive_members(zip: &Path) -> anyhow::Result<Vec<String>> {
+    let out = tar_command("-tf", zip, None).output()?;
+    anyhow::ensure!(out.status.success(), "couldn't read {}", zip.display());
+    Ok(String::from_utf8_lossy(&out.stdout).lines().map(str::to_owned).collect())
+}
+
+/// Whether an entry stays inside the folder it's unpacked into: no absolute path, no `..`
+/// in any form (`tar` hands names on as they were, so a name from another system may use
+/// either slash), no Windows drive or device name.
+fn safe_member(name: &str) -> bool {
+    let name = name.trim();
+    if name.is_empty() {
+        return false;
+    }
+    let name = name.replace('\\', "/");
+    if name.starts_with('/') {
+        return false;
+    }
+    // A Windows drive, which the slash swap above leaves as `C:`.
+    let bytes = name.as_bytes();
+    if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+        return false;
+    }
+    // A plain `..`, or `..` followed by the next part of the path; a file called `..a` or
+    // `a..` is fine.
+    name.split('/').all(|part| part != "..")
 }
 
 /// What a release's digest means for installing its download: `Some(hash)` to check the
@@ -1156,7 +1203,7 @@ fn client() -> anyhow::Result<reqwest::Client> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ASSET_APPS, Kind, asset_name, asset_sha256, deb_version, file_sha256, find_asset, in_flatpak, launch_nightly, newer, pacman_package, pick_release, rate_limit_wait, rpm_package, verification, wanted};
+    use super::{ASSET_APPS, Kind, asset_name, asset_sha256, deb_version, file_sha256, find_asset, in_flatpak, launch_nightly, newer, pacman_package, pick_release, rate_limit_wait, rpm_package, safe_member, verification, wanted};
     use reqwest::{StatusCode, header::HeaderMap};
     use serde_json::json;
     use std::time::{Duration, UNIX_EPOCH};
@@ -1172,6 +1219,33 @@ mod tests {
         let refused = verification(None, false).unwrap_err().to_string();
         assert!(refused.contains("no SHA-256"), "{refused}");
         assert!(refused.contains("YTM_UPDATE_ALLOW_UNVERIFIED"), "{refused}");
+    }
+
+    /// An update is unpacked over the folder the app runs from, so an archive with a name
+    /// that climbs out of it is refused before anything is extracted.
+    #[test]
+    fn an_archive_with_a_way_out_of_its_folder_is_refused() {
+        // What a release holds: one folder, files and folders inside it.
+        assert!(safe_member("ytm-rs/ytm-rs"));
+        assert!(safe_member("ytm-rs.app/Contents/MacOS/ytm-rs"));
+        assert!(safe_member("ytm-rs/"));
+        assert!(safe_member("ytm-rs/./ytm-rs"));
+        // Names that only look like a way out.
+        assert!(safe_member("ytm-rs/..a"));
+        assert!(safe_member("ytm-rs/a.."));
+        assert!(safe_member("ytm-rs/.hidden"));
+        // A way out, in each form `tar` may hand one on.
+        assert!(!safe_member("../ytm-rs"));
+        assert!(!safe_member("ytm-rs/../../etc/cron.d/ytm-rs"));
+        assert!(!safe_member("ytm-rs/.."));
+        assert!(!safe_member(".."));
+        assert!(!safe_member("..\\ytm-rs"), "a backslash is a separator too");
+        assert!(!safe_member("/etc/cron.d/ytm-rs"), "an absolute name ignores -C");
+        assert!(!safe_member("C:\\ytm-rs.exe"));
+        assert!(!safe_member("C:/ytm-rs.exe"));
+        assert!(!safe_member("\\\\\\\\server\\share\\ytm-rs.exe"), "a network path");
+        assert!(!safe_member(""));
+        assert!(!safe_member("   "));
     }
 
     #[test]

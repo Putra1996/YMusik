@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, anyhow, bail};
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 pub const RATE: u32 = 44_100;
 /// How far ahead of what's playing the stream runs, the first of it going out at once: a
@@ -242,6 +243,40 @@ pub fn describe(e: &anyhow::Error) -> String {
     }
 }
 
+/// Remembers the certificate a speaker presents the first time, and refuses a different one
+/// for the same address after that: the handshake can't check who the speaker is, but this
+/// keeps something else on the network from answering in its place later.
+///
+/// `YTM_CAST_CERTS=off` turns the check off, for a speaker that changed address and
+/// certificate together, or one being worked on.
+fn pin(addr: SocketAddr, tls: &native_tls::TlsStream<TcpStream>) -> anyhow::Result<()> {
+    if std::env::var_os("YTM_CAST_CERTS").is_some_and(|v| v == "off") {
+        return Ok(());
+    }
+    // A speaker that presents no certificate at all (as some do when they answer a plain
+    // connection) can't be pinned; the rest of the check is what matters.
+    let Some(der) = tls.peer_certificate().ok().flatten().and_then(|cert| cert.to_der().ok()) else { return Ok(()) };
+    let seen = format!("{:x}", Sha256::digest(&der));
+    let path = crate::certpin::file(&crate::data_dir());
+    let mut pins = crate::certpin::load(&path);
+    let host = addr.ip().to_string();
+    match crate::certpin::verdict(pins.get(&host).map(String::as_str), &seen) {
+        crate::certpin::Check::Remembered => Ok(()),
+        crate::certpin::Check::Changed => bail!(
+            "the speaker at {host} presented a different certificate than it did before, so it isn't trusted \
+             (after a reset it has one of its own: delete {} and connect again)",
+            path.display()
+        ),
+        crate::certpin::Check::Trusted => {
+            pins.insert(host, seen);
+            if let Err(e) = crate::certpin::save(&path, &pins) {
+                log::warn!("cast: couldn't remember the speaker's certificate: {e}");
+            }
+            Ok(())
+        }
+    }
+}
+
 /// Cast's control channel to a speaker.
 struct Channel {
     tls: native_tls::TlsStream<TcpStream>,
@@ -261,6 +296,9 @@ impl Channel {
         // rather than a web one: there's no name to check them against.
         let tls = native_tls::TlsConnector::builder().danger_accept_invalid_certs(true).danger_accept_invalid_hostnames(true).build()?;
         let tls = tls.connect("cast", tcp).map_err(|e| anyhow!("TLS: {e}"))?;
+        // Nothing in the handshake says who's on the other end, so the certificate itself is
+        // remembered: see `pin`.
+        pin(addr, &tls)?;
         let mut ch = Self { tls, pending: Vec::new(), next_id: 0, pinged: Instant::now() };
         ch.connect(RECEIVER)?;
         Ok(ch)

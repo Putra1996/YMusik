@@ -1,0 +1,268 @@
+{
+ "src/airplay.rs": {
+  "unwrap": 8
+ },
+ "src/airplay/ap2.rs": {
+  "expect": 1,
+  "unwrap": 5
+ },
+ "src/airplay/pair.rs": {
+  "expect": 3
+ },
+ "src/appicon.rs": {
+  "unwrap": 101
+ },
+ "src/audio.rs": {
+  "expect": 1,
+  "unreachable": 1,
+  "unwrap": 32
+ },
+ "src/audio/improve.rs": {
+  "unwrap": 1
+ },
+ "src/audio/improve/align.rs": {
+  "unwrap": 7
+ },
+ "src/backend.rs": {
+  "expect": 21,
+  "panic": 9,
+  "unreachable": 1,
+  "unwrap": 358
+ },
+ "src/cache.rs": {
+  "unwrap": 8
+ },
+ "src/canvas.rs": {
+  "unwrap": 5
+ },
+ "src/chromecast.rs": {
+  "unwrap": 3
+ },
+ "src/dash.rs": {
+  "unwrap": 7
+ },
+ "src/deeplink.rs": {
+  "unwrap": 2
+ },
+ "src/discord.rs": {
+  "expect": 1
+ },
+ "src/downloads.rs": {
+  "unwrap": 52
+ },
+ "src/downloads/moving.rs": {
+  "unwrap": 5
+ },
+ "src/elsewhere.rs": {
+  "unreachable": 1
+ },
+ "src/fullscreen.rs": {
+  "unwrap": 1
+ },
+ "src/heatmap.rs": {
+  "expect": 1
+ },
+ "src/i18n.rs": {
+  "unwrap": 1
+ },
+ "src/images.rs": {
+  "panic": 1,
+  "unwrap": 30
+ },
+ "src/jam.rs": {
+  "unwrap": 1
+ },
+ "src/jsc.rs": {
+  "unwrap": 4
+ },
+ "src/lastfm.rs": {
+  "unwrap": 12
+ },
+ "src/listenbrainz.rs": {
+  "unwrap": 12
+ },
+ "src/login.rs": {
+  "expect": 2
+ },
+ "src/lyrics.rs": {
+  "unreachable": 1,
+  "unwrap": 21
+ },
+ "src/m4a.rs": {
+  "unwrap": 40
+ },
+ "src/macos.rs": {
+  "unwrap": 2
+ },
+ "src/main.rs": {
+  "expect": 2
+ },
+ "src/model.rs": {
+  "unwrap": 1
+ },
+ "src/notify.rs": {
+  "expect": 1
+ },
+ "src/opus.rs": {
+  "unwrap": 2
+ },
+ "src/proxy.rs": {
+  "unwrap": 3
+ },
+ "src/recognize/mod.rs": {
+  "unwrap": 11
+ },
+ "src/recognize/signature.rs": {
+  "expect": 1
+ },
+ "src/remote.rs": {
+  "expect": 1
+ },
+ "src/scrobble_store.rs": {
+  "unwrap": 1
+ },
+ "src/shader.rs": {
+  "unwrap": 15
+ },
+ "src/sing/client.rs": {
+  "unwrap": 1
+ },
+ "src/sing/install.rs": {
+  "expect": 1,
+  "unwrap": 6
+ },
+ "src/sing/mod.rs": {
+  "expect": 2,
+  "unwrap": 11
+ },
+ "src/sources.rs": {
+  "unwrap": 3
+ },
+ "src/stream.rs": {
+  "unwrap": 32
+ },
+ "src/theme.rs": {
+  "unwrap": 28
+ },
+ "src/transfer/mod.rs": {
+  "expect": 1,
+  "unreachable": 1,
+  "unwrap": 29
+ },
+ "src/transfer/spotify.rs": {
+  "expect": 1,
+  "unwrap": 1
+ },
+ "src/transfer/sync.rs": {
+  "unwrap": 18
+ },
+ "src/translate.rs": {
+  "expect": 1
+ },
+ "src/tray.rs": {
+  "unwrap": 2
+ },
+ "src/ui/account.rs": {
+  "unwrap": 2
+ },
+ "src/ui/actions.rs": {
+  "unwrap": 5
+ },
+ "src/ui/comments.rs": {
+  "expect": 1,
+  "unreachable": 1,
+  "unwrap": 6
+ },
+ "src/ui/dev.rs": {
+  "unwrap": 6
+ },
+ "src/ui/dialogs.rs": {
+  "unreachable": 1,
+  "unwrap": 3
+ },
+ "src/ui/integrations.rs": {
+  "expect": 1,
+  "unwrap": 5
+ },
+ "src/ui/jam.rs": {
+  "unwrap": 14
+ },
+ "src/ui/karaoke.rs": {
+  "unwrap": 8
+ },
+ "src/ui/lists.rs": {
+  "unwrap": 112
+ },
+ "src/ui/lyrics_ask.rs": {
+  "expect": 1
+ },
+ "src/ui/mini.rs": {
+  "unwrap": 2
+ },
+ "src/ui/mod.rs": {
+  "unwrap": 12
+ },
+ "src/ui/pace.rs": {
+  "unwrap": 2
+ },
+ "src/ui/pages.rs": {
+  "expect": 1,
+  "panic": 3,
+  "unreachable": 1,
+  "unwrap": 12
+ },
+ "src/ui/palette.rs": {
+  "unwrap": 1
+ },
+ "src/ui/queue.rs": {
+  "unwrap": 1
+ },
+ "src/ui/responses.rs": {
+  "unwrap": 1
+ },
+ "src/ui/settings_file.rs": {
+  "unwrap": 3
+ },
+ "src/ui/sing.rs": {
+  "expect": 1,
+  "unwrap": 5
+ },
+ "src/ui/titlebar.rs": {
+  "unwrap": 3
+ },
+ "src/ui/transfer.rs": {
+  "unwrap": 14
+ },
+ "src/ui/vector.rs": {
+  "unwrap": 1
+ },
+ "src/ui/widgets.rs": {
+  "expect": 3,
+  "unwrap": 17
+ },
+ "src/update.rs": {
+  "unwrap": 8
+ },
+ "src/vault.rs": {
+  "unwrap": 68
+ },
+ "src/video.rs": {
+  "expect": 3,
+  "unreachable": 1,
+  "unwrap": 13
+ },
+ "src/webmusic.rs": {
+  "unwrap": 2
+ },
+ "src/ytdlp.rs": {
+  "expect": 2,
+  "panic": 2,
+  "unwrap": 104
+ },
+ "src/ytm.rs": {
+  "unwrap": 2
+ },
+ "src/ytmapi.rs": {
+  "unwrap": 10
+ }
+}

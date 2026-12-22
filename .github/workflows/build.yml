@@ -45,6 +45,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libdbus-1-dev
 
+      # Tidak butuh cargo, jadi jalan lebih dulu: kalau gagal, tidak perlu menunggu build.
+      - name: Panic policy
+        run: python3 tools/panics.py
+
       - name: Test
         run: cargo test --locked
 
