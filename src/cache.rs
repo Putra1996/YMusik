@@ -175,31 +175,31 @@ impl Storage {
             let (inner, dir, ctx) = (self.inner.clone(), data_dir.to_owned(), ctx.clone());
             std::thread::spawn(move || {
                 let (n, audio) = (size(&dir), dir_size(&crate::audio_cache::dir(&dir)));
-                let mut g = inner.lock().unwrap();
+                let mut g = inner.lock().unwrap_or_else(|e| e.into_inner());
                 (g.size, g.audio) = (Some(n), Some(audio));
                 drop(g);
                 ctx.request_repaint();
             });
         }
-        self.inner.lock().unwrap().size
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).size
     }
 
     /// The size last measured, without measuring again.
     pub fn known(&self) -> Option<u64> {
-        self.inner.lock().unwrap().size
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).size
     }
 
     /// What the songs kept on disk take, of the size; measured with it.
     pub fn audio_size(&self) -> Option<u64> {
-        self.inner.lock().unwrap().audio
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).audio
     }
 
     pub fn clearing(&self) -> bool {
-        self.inner.lock().unwrap().clearing
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).clearing
     }
 
     pub fn clear(&mut self, ctx: &egui::Context, data_dir: &Path, keep_updates: bool) {
-        let mut g = self.inner.lock().unwrap();
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if g.clearing {
             return;
         }
@@ -210,7 +210,7 @@ impl Storage {
             let freed = clear(&dir, keep_updates);
             let (left, audio) = (size(&dir), dir_size(&crate::audio_cache::dir(&dir)));
             log::info!("storage: cleared the cache, {freed} bytes freed, {left} left");
-            let mut g = inner.lock().unwrap();
+            let mut g = inner.lock().unwrap_or_else(|e| e.into_inner());
             (g.size, g.audio, g.freed, g.clearing) = (Some(left), Some(audio), Some(freed), false);
             drop(g);
             ctx.request_repaint();
@@ -219,7 +219,7 @@ impl Storage {
 
     /// What the last clear freed, once.
     pub fn take_freed(&self) -> Option<u64> {
-        self.inner.lock().unwrap().freed.take()
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).freed.take()
     }
 }
 

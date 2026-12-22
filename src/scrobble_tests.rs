@@ -17,17 +17,17 @@ impl MemoryCredentials {
 
 impl Credentials for MemoryCredentials {
     fn get(&self, _: &str, _: &Path) -> Option<Vec<u8>> {
-        self.secret.lock().unwrap().clone()
+        self.secret.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
     fn set(&self, _: &str, dir: &Path, secret: &[u8]) -> anyhow::Result<()> {
-        *self.secret.lock().unwrap() = Some(secret.to_vec());
+        *self.secret.lock().unwrap_or_else(|e| e.into_inner()) = Some(secret.to_vec());
         if let Some(check) = self.after_set {
             check(dir);
         }
         Ok(())
     }
     fn delete(&self, _: &str, _: &Path) {
-        *self.secret.lock().unwrap() = None;
+        *self.secret.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
 
@@ -81,7 +81,7 @@ macro_rules! service_tests {
                     let sending = tokio::sync::Mutex::new(());
                     $send(&state, &sending, item("old"), |batch, original| {
                         assert_eq!(batch, [item("old")]);
-                        let mut st = state.lock().unwrap();
+                        let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
                         assert!(is_current(&st, &original));
                         disconnect(&mut st);
                         if let Some(name) = name {
@@ -117,10 +117,10 @@ macro_rules! service_tests {
                 tokio::pin!(pending);
                 if poll_before_reconnect {
                     assert!(pending.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
-                    assert_eq!(state.lock().unwrap().queue, [item("old")]);
+                    assert_eq!(state.lock().unwrap_or_else(|e| e.into_inner()).queue, [item("old")]);
                 }
                 {
-                    let mut st = state.lock().unwrap();
+                    let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
                     login(&mut st, "bob");
                     st.queue.push(item("replacement"));
                     persist_queue(&st);
@@ -128,7 +128,7 @@ macro_rules! service_tests {
                 drop(lock);
                 pending.await;
                 now_playing.await;
-                assert_eq!(state.lock().unwrap().queue, [item("replacement")]);
+                assert_eq!(state.lock().unwrap_or_else(|e| e.into_inner()).queue, [item("replacement")]);
             }
         }
 

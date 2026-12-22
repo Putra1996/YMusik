@@ -29,7 +29,7 @@ static PENDING: Mutex<Vec<Cmd>> = Mutex::new(Vec::new());
 static WAKE: OnceLock<fn()> = OnceLock::new();
 
 fn push(cmd: Cmd) {
-    PENDING.lock().unwrap().push(cmd);
+    PENDING.lock().unwrap_or_else(|e| e.into_inner()).push(cmd);
     if let Some(wake) = WAKE.get() {
         wake();
     }
@@ -37,7 +37,7 @@ fn push(cmd: Cmd) {
 
 /// The commands since the last call.
 pub fn take() -> Vec<Cmd> {
-    std::mem::take(&mut *PENDING.lock().unwrap())
+    std::mem::take(&mut *PENDING.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 // 'aevt' and 'rapp': the Apple event the Dock sends a running app when its icon is clicked.

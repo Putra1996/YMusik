@@ -240,7 +240,7 @@ pub fn spawn_child(ep: Ep, m: &super::Model, killer: &Mutex<Option<Arc<Mutex<Chi
     let stdin = BufWriter::with_capacity(1 << 20, child.stdin.take().context("sing: worker stdin")?);
     let stdout = BufReader::with_capacity(1 << 20, child.stdout.take().context("sing: worker stdout")?);
     let child = Arc::new(Mutex::new(child));
-    *killer.lock().unwrap() = Some(child.clone());
+    *killer.lock().unwrap_or_else(|e| e.into_inner()) = Some(child.clone());
     let mut conn = ChildConn { child, stdin, stdout };
     let got = match proto::read_ready(&mut conn.stdout) {
         Ok(got) => got,
@@ -283,7 +283,7 @@ mod tests {
         let fallbacks = Arc::new(AtomicUsize::new(0));
         let s = spawned.clone();
         let spawn: Spawn = Box::new(move |ep| {
-            s.lock().unwrap().push(ep);
+            s.lock().unwrap_or_else(|e| e.into_inner()).push(ep);
             match (ep, gpu) {
                 (Ep::Cpu, _) if cpu_fails => anyhow::bail!("no CPU either"),
                 (Ep::Cpu, _) => Ok(Box::new(Fake { left: None }) as Box<dyn Conn>),
@@ -301,13 +301,13 @@ mod tests {
         for _ in 0..3 {
             assert_eq!(c.separate(48_000, &[1.0], &[2.0], &|| true).unwrap(), (vec![0.5], vec![1.0]));
         }
-        assert_eq!(*spawned.lock().unwrap(), [Ep::DirectMl]);
+        assert_eq!(*spawned.lock().unwrap_or_else(|e| e.into_inner()), [Ep::DirectMl]);
         assert_eq!(fallbacks.load(Ordering::Relaxed), 0);
         // Stopped (Sing off, idle): the next segment starts it again.
         c.stop();
         assert!(!c.running());
         c.separate(48_000, &[1.0], &[2.0], &|| true).unwrap();
-        assert_eq!(*spawned.lock().unwrap(), [Ep::DirectMl, Ep::DirectMl]);
+        assert_eq!(*spawned.lock().unwrap_or_else(|e| e.into_inner()), [Ep::DirectMl, Ep::DirectMl]);
     }
 
     #[test]
@@ -315,12 +315,12 @@ mod tests {
         let (mut c, spawned, fallbacks) = client(None, false);
         assert_eq!(c.separate(48_000, &[1.0], &[2.0], &|| true).unwrap(), (vec![0.5], vec![1.0]));
         assert_eq!(c.ep(), Ep::Cpu);
-        assert_eq!(*spawned.lock().unwrap(), [Ep::DirectMl, Ep::Cpu]);
+        assert_eq!(*spawned.lock().unwrap_or_else(|e| e.into_inner()), [Ep::DirectMl, Ep::Cpu]);
         assert_eq!(fallbacks.load(Ordering::Relaxed), 1);
         // And stays there after a stop.
         c.stop();
         c.separate(48_000, &[1.0], &[2.0], &|| true).unwrap();
-        assert_eq!(*spawned.lock().unwrap(), [Ep::DirectMl, Ep::Cpu, Ep::Cpu]);
+        assert_eq!(*spawned.lock().unwrap_or_else(|e| e.into_inner()), [Ep::DirectMl, Ep::Cpu, Ep::Cpu]);
     }
 
     #[test]
@@ -330,7 +330,7 @@ mod tests {
             // No segment is lost to the crash.
             assert_eq!(c.separate(48_000, &[1.0], &[2.0], &|| true).unwrap(), (vec![0.5], vec![1.0]));
         }
-        assert_eq!(*spawned.lock().unwrap(), [Ep::DirectMl, Ep::Cpu]);
+        assert_eq!(*spawned.lock().unwrap_or_else(|e| e.into_inner()), [Ep::DirectMl, Ep::Cpu]);
         assert_eq!(fallbacks.load(Ordering::Relaxed), 1);
     }
 
@@ -343,12 +343,12 @@ mod tests {
         let res = c.separate(48_000, &[1.0], &[2.0], &|| wanted.swap(false, Ordering::Relaxed));
         assert!(res.is_err());
         assert_eq!(c.ep(), Ep::DirectMl);
-        assert_eq!(*spawned.lock().unwrap(), [Ep::DirectMl]);
+        assert_eq!(*spawned.lock().unwrap_or_else(|e| e.into_inner()), [Ep::DirectMl]);
         assert_eq!(fallbacks.load(Ordering::Relaxed), 0);
         // Not wanted from the start: nothing is started.
         let (mut c, spawned, _) = client(Some(None), false);
         assert!(c.separate(48_000, &[1.0], &[2.0], &|| false).is_err());
-        assert!(spawned.lock().unwrap().is_empty());
+        assert!(spawned.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
     }
 
     #[test]
@@ -356,18 +356,18 @@ mod tests {
         let s = Arc::new(Mutex::new(Vec::new()));
         let s2 = s.clone();
         let spawn: Spawn = Box::new(move |ep| {
-            s2.lock().unwrap().push(ep);
+            s2.lock().unwrap_or_else(|e| e.into_inner()).push(ep);
             Ok(Box::new(Fake { left: None }) as Box<dyn Conn>)
         });
         let mut c = Client::new(spawn, Ep::DirectMl, true, Box::new(|| {}));
         c.separate(44_100, &[0.0], &[0.0], &|| true).unwrap();
-        assert_eq!(*s.lock().unwrap(), [Ep::Cpu]);
+        assert_eq!(*s.lock().unwrap_or_else(|e| e.into_inner()), [Ep::Cpu]);
     }
 
     #[test]
     fn nothing_working_is_an_error_not_a_loop() {
         let (mut c, spawned, _) = client(None, true);
         assert!(c.separate(48_000, &[1.0], &[2.0], &|| true).is_err());
-        assert_eq!(*spawned.lock().unwrap(), [Ep::DirectMl, Ep::Cpu]);
+        assert_eq!(*spawned.lock().unwrap_or_else(|e| e.into_inner()), [Ep::DirectMl, Ep::Cpu]);
     }
 }

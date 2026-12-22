@@ -134,7 +134,7 @@ pub fn set_level(v: f32) {
 /// Turn Sing on or off. Off stops the worker at once, giving back its memory.
 pub fn set_on(on: bool) {
     if on {
-        *FAILED.lock().unwrap() = None;
+        *FAILED.lock().unwrap_or_else(|e| e.into_inner()) = None;
         // Started here first: the audio thread, which sees `on` next, mustn't start it.
         engine();
         CTL.set_on(true);
@@ -165,7 +165,7 @@ pub fn out_of_step() -> bool {
 }
 
 pub fn failed() -> Option<String> {
-    FAILED.lock().unwrap().clone()
+    FAILED.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// The worker (and the shared client to it), started on the first segment.
@@ -253,7 +253,7 @@ fn watch(e: &Engine) {
         let busy = e.busy_since.load(Ordering::Relaxed);
         if busy > 0 && e.start.elapsed().saturating_sub(Duration::from_millis(busy)) > HUNG {
             log::warn!("sing: the worker hung, stopping it");
-            if let Some(c) = e.child.lock().unwrap().as_ref() {
+            if let Some(c) = e.child.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
                 let _ = c.lock().unwrap_or_else(|p| p.into_inner()).kill();
             }
             // Its pipe now fails, and the client counts that as a crash. Looked at again in
@@ -261,14 +261,14 @@ fn watch(e: &Engine) {
             e.busy_since.store((e.start.elapsed().as_millis() as u64).max(1), Ordering::Relaxed);
             continue;
         }
-        let idle = e.last_used.lock().unwrap().elapsed() > IDLE;
+        let idle = e.last_used.lock().unwrap_or_else(|e| e.into_inner()).elapsed() > IDLE;
         if (!on() || idle)
             && let Ok(mut c) = e.client.try_lock()
             && c.running()
         {
             log::info!("sing: stopping the worker ({})", if on() { "idle" } else { "off" });
             c.stop();
-            *e.child.lock().unwrap() = None;
+            *e.child.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
     }
 }
@@ -283,10 +283,10 @@ fn stop_worker(kill: bool) {
                 log::info!("sing: stopping the worker (off)");
             }
             c.stop();
-            *e.child.lock().unwrap() = None;
+            *e.child.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
         Err(_) if kill => {
-            if let Some(c) = e.child.lock().unwrap().as_ref() {
+            if let Some(c) = e.child.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
                 log::info!("sing: stopping the worker mid-segment (off)");
                 e.killed.store(true, Ordering::SeqCst);
                 let _ = c.lock().unwrap_or_else(|p| p.into_inner()).kill();
@@ -327,7 +327,7 @@ fn separate(rate: u32, l: &[f32], r: &[f32], wanted: &dyn Fn() -> bool) -> anyho
         && let Err(err) = install::verify(&MODELS[model as usize])
     {
         if install::ready() && !install::running() {
-            *FAILED.lock().unwrap() = Some(format!("{err:#}"));
+            *FAILED.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("{err:#}"));
         }
         return Err(err);
     }
@@ -337,16 +337,16 @@ fn separate(rate: u32, l: &[f32], r: &[f32], wanted: &dyn Fn() -> bool) -> anyho
     let res = c.separate(rate, l, r, wanted);
     log::debug!("sing: {:.1} s of song separated in {:.2} s", l.len() as f32 / rate as f32, t.elapsed().as_secs_f32());
     e.busy_since.store(0, Ordering::Relaxed);
-    *e.last_used.lock().unwrap() = Instant::now();
+    *e.last_used.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
     match &res {
         // Stopped because it's no longer wanted: not a failure.
         Err(_) if !wanted() => c.stop(),
         Err(err) => {
             c.stop();
-            *FAILED.lock().unwrap() = Some(format!("{err:#}"));
+            *FAILED.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("{err:#}"));
         }
         // Working again (on the processor, say): no longer failed.
-        Ok(_) => *FAILED.lock().unwrap() = None,
+        Ok(_) => *FAILED.lock().unwrap_or_else(|e| e.into_inner()) = None,
     }
     res
 }

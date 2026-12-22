@@ -172,7 +172,7 @@ pub fn progress() -> (u64, u64) {
 
 /// Why the last install failed.
 pub fn error() -> Option<String> {
-    ERROR.lock().unwrap().clone()
+    ERROR.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 pub fn cancel() {
@@ -191,7 +191,7 @@ fn sha256_of(p: &Path) -> std::io::Result<String> {
 }
 
 fn mark_checked(p: &Path) {
-    CHECKED.lock().unwrap().get_or_insert_default().insert(p.to_owned());
+    CHECKED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(p.to_owned());
 }
 
 /// Check `m`'s files against their SHA-256 before their first use this session (a worker
@@ -208,7 +208,7 @@ fn verify_in(dir: &Path, m: &Model) -> anyhow::Result<()> {
     // Kept until the others are checked and Sing's state is up to date.
     let mut stuck = None;
     for (path, asset) in plan_for(dir, m) {
-        if CHECKED.lock().unwrap().as_ref().is_some_and(|c| c.contains(&path)) {
+        if CHECKED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|c| c.contains(&path)) {
             continue;
         }
         match sha256_of(&path) {
@@ -256,7 +256,7 @@ pub fn begin() -> bool {
         return false;
     }
     CANCEL.store(false, Ordering::Relaxed);
-    *ERROR.lock().unwrap() = None;
+    *ERROR.lock().unwrap_or_else(|e| e.into_inner()) = None;
     DONE.store(0, Ordering::Relaxed);
     TOTAL.store(download_size(), Ordering::Relaxed);
     true
@@ -275,7 +275,7 @@ pub fn removing<T>(remove: impl FnOnce() -> std::io::Result<T>) -> std::io::Resu
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    *CHECKED.lock().unwrap() = None;
+    *CHECKED.lock().unwrap_or_else(|e| e.into_inner()) = None;
     DAMAGED.store(false, Ordering::Relaxed);
     refresh();
     REMOVING.store(false, Ordering::SeqCst);
@@ -298,7 +298,7 @@ pub async fn run(http: reqwest::Client) {
         Err(_) if CANCEL.load(Ordering::Relaxed) => log::info!("sing: install cancelled"),
         Err(e) => {
             log::warn!("sing: install failed: {e:#}");
-            *ERROR.lock().unwrap() = Some(format!("{e:#}"));
+            *ERROR.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!("{e:#}"));
         }
     }
     RUNNING.store(false, Ordering::SeqCst);

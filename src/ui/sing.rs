@@ -247,7 +247,7 @@ pub(super) fn storage_row(app: &mut App, ui: &mut Ui) {
         return;
     }
     let removing = {
-        let mut r = REMOVING.lock().unwrap();
+        let mut r = REMOVING.lock().unwrap_or_else(|e| e.into_inner());
         match r.as_ref() {
             Some(Some(_)) => {
                 match r.take().flatten() {
@@ -276,14 +276,14 @@ pub(super) fn storage_row(app: &mut App, ui: &mut Ui) {
     super::pages::divider(ui);
     super::pages::setting_row(ui, crate::tr!("sing"), Some(&desc), |ui| {
         if size > 0 && !removing && widgets::pill(ui, crate::tr!("settings-sing-remove"), None, false).clicked() {
-            *REMOVING.lock().unwrap() = Some(None);
+            *REMOVING.lock().unwrap_or_else(|e| e.into_inner()) = Some(None);
             let ctx = ui.ctx().clone();
             std::thread::spawn(move || {
                 let res = sing::uninstall().map_err(|e| {
                     log::warn!("sing: couldn't remove it all: {e}");
                     e.to_string()
                 });
-                *REMOVING.lock().unwrap() = Some(Some(res));
+                *REMOVING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Some(res));
                 ctx.data_mut(|d| d.remove_temp::<(f64, u64)>(id));
                 ctx.request_repaint();
             });

@@ -78,10 +78,10 @@ pub fn set_allowed(on: bool) {
 /// Stops looking and forgets the speakers found, until `discover` again. The listener
 /// otherwise wakes for every mDNS packet on the network, all day.
 pub fn stop() {
-    if let Some(d) = DAEMON.lock().unwrap().take() {
+    if let Some(d) = DAEMON.lock().unwrap_or_else(|e| e.into_inner()).take() {
         let _ = d.shutdown();
     }
-    SPEAKERS.lock().unwrap().clear();
+    SPEAKERS.lock().unwrap_or_else(|e| e.into_inner()).clear();
     BROWSING.store(false, Ordering::Relaxed);
 }
 
@@ -102,7 +102,7 @@ pub fn discover() {
             }
         };
         {
-            let mut slot = DAEMON.lock().unwrap();
+            let mut slot = DAEMON.lock().unwrap_or_else(|e| e.into_inner());
             // Stopped (or turned off) while it started: `stop` had no daemon to stop, and
             // the next `discover` starts afresh.
             if !ALLOWED.load(Ordering::Relaxed) || !BROWSING.load(Ordering::Relaxed) {
@@ -140,7 +140,7 @@ pub fn discover() {
                             buffered: features(txt("ft").or(txt("features"))) & (1 << 40) != 0,
                             auth_setup: txt("et").is_some_and(|et| et.split(',').any(|v| v.trim() == "4")),
                         });
-                    let mut all = SPEAKERS.lock().unwrap();
+                    let mut all = SPEAKERS.lock().unwrap_or_else(|e| e.into_inner());
                     // Turned off or stopped meanwhile: the speakers were just forgotten.
                     if !ALLOWED.load(Ordering::Relaxed) || !BROWSING.load(Ordering::Relaxed) {
                         break;
@@ -159,7 +159,7 @@ pub fn discover() {
                     }
                 }
                 mdns_sd::ServiceEvent::ServiceRemoved(_, fullname) => {
-                    SPEAKERS.lock().unwrap().remove(&fullname);
+                    SPEAKERS.lock().unwrap_or_else(|e| e.into_inner()).remove(&fullname);
                 }
                 _ => {}
             }
@@ -175,7 +175,7 @@ pub fn discover() {
 
 /// The speakers on the network, by name.
 pub fn speakers() -> Vec<Speaker> {
-    let mut all: Vec<Speaker> = SPEAKERS.lock().unwrap().values().cloned().collect();
+    let mut all: Vec<Speaker> = SPEAKERS.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
     all.sort_by_key(|s| s.name.to_lowercase());
     all
 }
@@ -927,7 +927,7 @@ mod tests {
         set_allowed(false);
         discover();
         assert!(!BROWSING.load(Ordering::Relaxed));
-        assert!(DAEMON.lock().unwrap().is_none());
+        assert!(DAEMON.lock().unwrap_or_else(|e| e.into_inner()).is_none());
     }
 
     #[test]

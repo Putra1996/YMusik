@@ -145,7 +145,7 @@ impl App {
         std::thread::spawn(move || {
             let dialog = rfd::FileDialog::new().set_title(crate::tr!("settings-export-settings-title")).set_file_name("Aeri settings.json").add_filter("JSON", &["json"]);
             if let Some(path) = super::picking(|| dialog.save_file()) {
-                *slot.lock().unwrap() = Some(Picked::Export(path));
+                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Picked::Export(path));
                 ctx.request_repaint();
             }
         });
@@ -157,7 +157,7 @@ impl App {
         std::thread::spawn(move || {
             let dialog = rfd::FileDialog::new().set_title(crate::tr!("settings-import-settings-title")).add_filter("JSON", &["json"]);
             if let Some(path) = super::picking(|| dialog.pick_file()) {
-                *slot.lock().unwrap() = Some(Picked::Import(read(&path)));
+                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Picked::Import(read(&path)));
                 ctx.request_repaint();
             }
         });
@@ -167,7 +167,7 @@ impl App {
     /// fine is saved and the app starts again with it; anything wrong with the file
     /// changes nothing and says why.
     pub(super) fn settings_file_picked(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        let Some(picked) = self.settings_file.lock().unwrap().take() else { return };
+        let Some(picked) = self.settings_file.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
         let Some(storage) = frame.storage_mut() else { return };
         match picked {
             Picked::Export(path) => {

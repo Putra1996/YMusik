@@ -179,15 +179,15 @@ impl Api {
     }
 
     pub fn set_locale(&self, locale: Locale) {
-        *self.locale.write().unwrap() = locale;
+        *self.locale.write().unwrap_or_else(|e| e.into_inner()) = locale;
     }
 
     pub fn locale(&self) -> Locale {
-        *self.locale.read().unwrap()
+        *self.locale.read().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn account(&self) -> Option<Arc<Session>> {
-        self.account.read().unwrap().clone()
+        self.account.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Which sign-in and channel requests go as: changes with each sign-in, sign-out
@@ -199,7 +199,7 @@ impl Api {
     /// Sign in: save the session and use it. Under the session's lock, like every
     /// save, so an older copy can't be saved over it. False when it couldn't be saved.
     pub fn sign_in(&self, s: Session) -> bool {
-        let mut slot = self.account.write().unwrap();
+        let mut slot = self.account.write().unwrap_or_else(|e| e.into_inner());
         let saved = self.file.parent().is_some_and(|dir| s.save(dir));
         *slot = Some(Arc::new(s));
         self.reset_session_state();
@@ -209,13 +209,13 @@ impl Api {
 
     /// Sign out: forget the session, saved copy included, under its lock.
     pub fn sign_out(&self) {
-        self.forget(self.account.write().unwrap());
+        self.forget(self.account.write().unwrap_or_else(|e| e.into_inner()));
     }
 
     /// Sign out only while `login` is still the signed-in account, checked under the
     /// session's lock: a check that found it signed out mustn't sign out a new sign-in.
     pub fn sign_out_of(&self, login: &Session) -> bool {
-        let slot = self.account.write().unwrap();
+        let slot = self.account.write().unwrap_or_else(|e| e.into_inner());
         let same = slot.as_ref().is_some_and(|a| a.same_login(login));
         if same {
             self.forget(slot);
@@ -280,7 +280,7 @@ impl Api {
         let Some(account) = self.account().filter(|a| a.visitor_data.is_none() || a.user.is_none()) else { return };
         match self.session_from_cookie(&account.cookie).await {
             Ok(fresh) => {
-                let mut slot = self.account.write().unwrap();
+                let mut slot = self.account.write().unwrap_or_else(|e| e.into_inner());
                 if let Some(cur) = slot.as_ref().filter(|s| s.same_login(&account)) {
                     let mut next = (**cur).clone();
                     next.visitor_data = next.visitor_data.take().or(fresh.visitor_data);
@@ -330,7 +330,7 @@ impl Api {
 
     /// Keep the cookies Google replaced while answering a request made as `used`.
     pub fn keep<'a>(&self, used: &Session, set_cookies: impl IntoIterator<Item = &'a str>) {
-        let mut slot = self.account.write().unwrap();
+        let mut slot = self.account.write().unwrap_or_else(|e| e.into_inner());
         // Onto the current session: another request may have updated it meanwhile.
         let Some(new) = slot.as_ref().filter(|s| s.same_login(used)).and_then(|s| s.updated(set_cookies)) else { return };
         // Saved before the lock goes, so saves land in the order the session changed.
@@ -537,7 +537,7 @@ impl Api {
     /// sign-out and channel switch holds to change it: requests sent as what this gives
     /// can't go as an account or channel picked after the check.
     pub fn account_at(&self, epoch: u64) -> anyhow::Result<Option<Arc<Session>>> {
-        let slot = self.account.read().unwrap();
+        let slot = self.account.read().unwrap_or_else(|e| e.into_inner());
         anyhow::ensure!(self.epoch() == epoch, "signed in as someone else");
         Ok(slot.clone())
     }
@@ -572,7 +572,7 @@ impl Api {
     /// and save that. Only if requests still go as at `epoch`, when the channel was picked:
     /// another sign-in since has other channels. The new epoch.
     pub fn switch_channel(&self, page_id: Option<String>, epoch: u64) -> anyhow::Result<u64> {
-        let mut slot = self.account.write().unwrap();
+        let mut slot = self.account.write().unwrap_or_else(|e| e.into_inner());
         anyhow::ensure!(self.epoch() == epoch, crate::tr!("backend-channel-account-changed"));
         let next = slot.as_ref().ok_or_else(|| anyhow::anyhow!("sign in first"))?.on_channel(page_id);
         // Not switched unless it's kept: the next launch would be on the old channel.

@@ -195,10 +195,10 @@ pub fn http() -> reqwest::Client {
 }
 
 fn shared<T>(get: impl FnOnce(&Shared) -> T) -> T {
-    if let Some(s) = HTTP.read().unwrap().as_ref() {
+    if let Some(s) = HTTP.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
         return get(s);
     }
-    get(HTTP.write().unwrap().get_or_insert_with(|| Shared::new(circuit())))
+    get(HTTP.write().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| Shared::new(circuit())))
 }
 
 /// One like `http`, with connections of its own: for a thread that only drives them while
@@ -309,7 +309,7 @@ pub async fn new_circuit(available: impl AsyncFn(&reqwest::Client) -> bool) -> b
         if let Ok((s, _)) = futures_util::future::select_ok(tries.map(Box::pin)).await {
             log::info!("proxy: switched to another exit (circuit {})", s.circuit);
             CIRCUIT.store(s.circuit, Relaxed);
-            *HTTP.write().unwrap() = Some(s);
+            *HTTP.write().unwrap_or_else(|e| e.into_inner()) = Some(s);
             return true;
         }
     }

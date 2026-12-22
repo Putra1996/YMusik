@@ -530,21 +530,21 @@ impl Background {
     /// Queue new art, to crossfade to from what shows now: `blend` (0..1) of the way from
     /// the previous art to the current. It is uploaded on the GL thread at the next paint.
     pub fn set_art(&self, art: Art, blend: f32) {
-        let prev = self.shown.lock().unwrap().hand_over(&art, blend);
-        *self.pending.lock().unwrap() = Some((prev, art));
+        let prev = self.shown.lock().unwrap_or_else(|e| e.into_inner()).hand_over(&art, blend);
+        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = Some((prev, art));
     }
 
     /// The dimming the background was last drawn with, for the art fading out and the art
     /// fading in: a song skipped mid-fade hands over their mix in the proportions it showed
     /// them at. Only the full background calls this, not the tints drawn from it.
     pub fn note_dims(&self, dim_prev: f32, dim: f32) {
-        self.shown.lock().unwrap().dims = (dim_prev, dim);
+        self.shown.lock().unwrap_or_else(|e| e.into_inner()).dims = (dim_prev, dim);
     }
 
     /// Show this in place of the current art right away (a video's picture).
     pub fn set_live(&self, art: Art) {
-        self.shown.lock().unwrap().cur = art.clone();
-        *self.live.lock().unwrap() = Some(art);
+        self.shown.lock().unwrap_or_else(|e| e.into_inner()).cur = art.clone();
+        *self.live.lock().unwrap_or_else(|e| e.into_inner()) = Some(art);
     }
 
     pub fn paint(&self, painter: &egui::Painter, rect: egui::Rect, p: Params) {
@@ -555,16 +555,16 @@ impl Background {
         let (gl_state, pending, live) = (self.gl.clone(), self.pending.clone(), self.live.clone());
         let cb = eframe::egui_glow::CallbackFn::new(move |info, painter| {
             let gl = painter.gl();
-            let mut guard = gl_state.lock().unwrap();
+            let mut guard = gl_state.lock().unwrap_or_else(|e| e.into_inner());
             let Some(s) = guard.as_mut() else { return };
             unsafe {
-                if let Some((prev, art)) = pending.lock().unwrap().take() {
+                if let Some((prev, art)) = pending.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     // New art goes into the other slot; the app animates `blend` 0→1.
                     s.cur ^= 1;
                     upload(gl, s.tex[s.cur], &art);
                     upload(gl, s.tex[s.cur ^ 1], &prev);
                 }
-                if let Some(art) = live.lock().unwrap().take() {
+                if let Some(art) = live.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     upload(gl, s.tex[s.cur], &art);
                 }
                 gl.use_program(Some(s.program));
@@ -597,7 +597,7 @@ impl Background {
     }
 
     pub fn destroy(&self, gl: &glow::Context) {
-        if let Some(s) = self.gl.lock().unwrap().take() {
+        if let Some(s) = self.gl.lock().unwrap_or_else(|e| e.into_inner()).take() {
             unsafe {
                 gl.delete_program(s.program);
                 gl.delete_vertex_array(s.vao);
@@ -672,13 +672,13 @@ impl eframe::egui_wgpu::CallbackTrait for WgpuPaint {
         resources: &mut eframe::egui_wgpu::CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
         let Some(s) = resources.get_mut::<Wgpu>() else { return Vec::new() };
-        if let Some((prev, art)) = self.pending.lock().unwrap().take() {
+        if let Some((prev, art)) = self.pending.lock().unwrap_or_else(|e| e.into_inner()).take() {
             // New art goes into the other slot; the app animates `blend` 0→1.
             s.cur ^= 1;
             upload_wgpu(queue, &s.tex[s.cur], &art);
             upload_wgpu(queue, &s.tex[s.cur ^ 1], &prev);
         }
-        if let Some(art) = self.live.lock().unwrap().take() {
+        if let Some(art) = self.live.lock().unwrap_or_else(|e| e.into_inner()).take() {
             upload_wgpu(queue, &s.tex[s.cur], &art);
         }
         let p = &self.p;
@@ -878,7 +878,7 @@ pub fn set_glass_on(on: bool) {
 /// Whether panels are really frosted now. If not, they stay opaque enough to read over
 /// what's behind them.
 pub fn glass_ready() -> bool {
-    GLASS_ON.load(Ordering::Relaxed) && GLASS.get().is_some_and(|g| g.lock().unwrap().is_some())
+    GLASS_ON.load(Ordering::Relaxed) && GLASS.get().is_some_and(|g| g.lock().unwrap_or_else(|e| e.into_inner()).is_some())
 }
 
 /// Make the programs. Failing only leaves panels with their plain tint.
@@ -895,7 +895,7 @@ pub fn install_glass(gl: &glow::Context) {
 }
 
 pub fn destroy_glass(gl: &glow::Context) {
-    if let Some(g) = GLASS.get().and_then(|g| g.lock().unwrap().take()) {
+    if let Some(g) = GLASS.get().and_then(|g| g.lock().unwrap_or_else(|e| e.into_inner()).take()) {
         unsafe {
             gl.delete_program(g.down.program);
             gl.delete_program(g.up.program);
@@ -913,7 +913,7 @@ pub fn destroy_glass(gl: &glow::Context) {
 /// frame makes them again at the window's size.
 pub fn shrink_glass(gl: &glow::Context) {
     let Some(glass) = GLASS.get() else { return };
-    let mut guard = glass.lock().unwrap();
+    let mut guard = glass.lock().unwrap_or_else(|e| e.into_inner());
     let Some(g) = guard.as_mut().filter(|g| g.size != [0, 0]) else { return };
     g.size = [0, 0];
     unsafe {
@@ -996,7 +996,7 @@ fn frost_with(painter: &egui::Painter, rect: egui::Rect, f: Frost, bright: f32, 
     let cb = eframe::egui_glow::CallbackFn::new(move |info, painter| {
         let gl = painter.gl();
         let Some(lock) = GLASS.get() else { return };
-        let mut guard = lock.lock().unwrap();
+        let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         let Some(g) = guard.as_mut() else { return };
         unsafe { draw_frost(gl, g, &info, f, bright, edges) };
     });

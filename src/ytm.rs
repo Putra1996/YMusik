@@ -2149,7 +2149,7 @@ fn upload_row(r: &Value) -> Option<Track> {
         confirm["confirmButton"]["buttonRenderer"]["command"]["musicDeletePrivatelyOwnedEntityCommand"]["entityId"].as_str()
     });
     if let Some(e) = entity {
-        UPLOAD_ENTITIES.lock().unwrap().insert(t.id.clone(), e.to_owned());
+        UPLOAD_ENTITIES.lock().unwrap_or_else(|e| e.into_inner()).insert(t.id.clone(), e.to_owned());
     }
     Some(t)
 }
@@ -2160,7 +2160,7 @@ static UPLOAD_ENTITIES: std::sync::LazyLock<std::sync::Mutex<std::collections::H
 
 /// What deletes `video_id` from the account's uploads, if it's one of them.
 pub fn upload_entity(video_id: &str) -> Option<String> {
-    UPLOAD_ENTITIES.lock().unwrap().get(video_id).cloned()
+    UPLOAD_ENTITIES.lock().unwrap_or_else(|e| e.into_inner()).get(video_id).cloned()
 }
 
 /// "2020", or with the mark some languages write after it ("2020年", "2020년").
@@ -4424,7 +4424,7 @@ mod tests {
         // Its album's link alone, as one saved with only that has it.
         assert!(is_upload(&Track { artists: vec![Link { name: "Coldplay".into(), id: None }], ..t.clone() }));
         // Listed in Library › Uploads, though no link says so.
-        UPLOAD_ENTITIES.lock().unwrap().insert("listed_upload".into(), "t_po_X".into());
+        UPLOAD_ENTITIES.lock().unwrap_or_else(|e| e.into_inner()).insert("listed_upload".into(), "t_po_X".into());
         assert!(is_upload(&Track { id: "listed_upload".into(), ..Default::default() }));
         // A song like any other, gone or not: its links lead to YouTube Music's own pages.
         let song = Track { id: "not_an_upload".into(), artists: vec![Link { name: "Coldplay".into(), id: Some("UCDPM_n1atn2ijUwHd0NNRQw".into()) }], album: Some(Link { name: "Ghost Stories".into(), id: Some("MPREb_54uxDZG0XOp".into()) }), ..Default::default() };

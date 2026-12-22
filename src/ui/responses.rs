@@ -18,7 +18,7 @@ use super::{Action, App, Dialog, HomeState, LibTab, Page, PlayingAs, Repeat, Sle
 
 impl App {
     pub(super) fn pump(&mut self, ctx: &egui::Context, now: f64) {
-        let cover = self.media_cover.lock().unwrap().take();
+        let cover = self.media_cover.lock().unwrap_or_else(|e| e.into_inner()).take();
         // The listed track's art.
         if let Some((id, file)) = cover
             && self.current().is_some_and(|t| t.id == id)

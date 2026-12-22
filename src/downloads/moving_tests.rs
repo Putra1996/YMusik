@@ -80,7 +80,7 @@ impl Place {
     fn restart(&self) -> RwLock<State> {
         let state = self.with_index(self.saved());
         if Journal::read(&self.data(), &self.music()).is_some_and(|j| j.over()) {
-            let mut st = state.write().unwrap();
+            let mut st = state.write().unwrap_or_else(|e| e.into_inner());
             (st.default_name, st.folder) = (DEFAULT_NAMES[0], self.new_dir());
         }
         recover(&state, &self.data(), &self.music());
@@ -112,7 +112,7 @@ fn write(path: &Path, text: &str) -> PathBuf {
 }
 
 fn text_of(state: &RwLock<State>, id: &str) -> String {
-    let path = state.read().unwrap().index[id].path.clone();
+    let path = state.read().unwrap_or_else(|e| e.into_inner()).index[id].path.clone();
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{id} at {}: {e}", path.display()))
 }
 
@@ -140,12 +140,12 @@ fn the_whole_folder_takes_its_new_name() {
     assert_eq!(p.files().keys().collect::<Vec<_>>(), ["Aeri/Queen/Hits/b.opus", "Aeri/Queen/Hits/cover.jpg", "Aeri/a.m4a", "Aeri/notes.txt", "ytm-rs old/d.m4a"]);
     // Recorded where they are, in memory and on disk, and the others left alone.
     let hits = p.new_dir().join("Queen").join("Hits").join("b.opus");
-    for index in [p.saved(), state.read().unwrap().index.clone()] {
+    for index in [p.saved(), state.read().unwrap_or_else(|e| e.into_inner()).index.clone()] {
         assert_eq!((&index["a"].path, &index["b"].path), (&p.new_dir().join("a.m4a"), &hits));
         assert_eq!((&index["c"].path, &index["d"].path), (&elsewhere, &beside));
     }
     // New songs go there, and it isn't offered again.
-    assert_eq!((state.read().unwrap().default_name, &state.read().unwrap().folder), ("Aeri", &p.new_dir()));
+    assert_eq!((state.read().unwrap_or_else(|e| e.into_inner()).default_name, &state.read().unwrap_or_else(|e| e.into_inner()).folder), ("Aeri", &p.new_dir()));
     assert_eq!(offer(&state, &p.music()), None);
 }
 
@@ -220,7 +220,7 @@ fn stopped_at_any_step_every_song_is_found_on_the_next_start() {
             // Before the index is put right, a reader finds each by the journal.
             let cold = p.with_index(p.saved());
             if let Some(j) = Journal::read(&p.data(), &p.music()).filter(|j| !j.done) {
-                let mut st = cold.write().unwrap();
+                let mut st = cold.write().unwrap_or_else(|e| e.into_inner());
                 st.moved = j.expected();
                 for (id, text) in [("a", "old a"), ("b", "old b"), ("c", "old c"), ("d", "old d")] {
                     let at = super::super::there(&st, &st.index[id]).unwrap_or_else(|| panic!("{id} isn't found, stopped after {stop}"));
@@ -240,7 +240,7 @@ fn stopped_at_any_step_every_song_is_found_on_the_next_start() {
                 assert_eq!(carry(&next, &p.data(), &p.music()), Moved::All);
                 all_there(&next, "moved again");
             }
-            assert!(!p.old().exists() && next.read().unwrap().folder == p.new_dir());
+            assert!(!p.old().exists() && next.read().unwrap_or_else(|e| e.into_inner()).folder == p.new_dir());
             if outcome.is_ok() {
                 assert!(stop >= if merge { 9 } else { 5 }, "it was stopped at each step, not {stop}");
                 break;
@@ -265,19 +265,19 @@ fn a_file_in_use_stays_where_its_recorded_and_the_rest_goes() {
         // Others can read it, and not move it, as with a player that has it open.
         let lock = std::fs::File::options().read(true).share_mode(1).open(&held).unwrap();
         assert_eq!(carry(&state, &p.data(), &p.music()), Moved::But(1));
-        assert_eq!(state.read().unwrap().index["held"].path, held);
+        assert_eq!(state.read().unwrap_or_else(|e| e.into_inner()).index["held"].path, held);
         for (id, text) in [("held", "held"), ("a", "a"), ("b", "b")] {
             assert_eq!(text_of(&state, id), text);
             assert_eq!(text_of(&p.restart(), id), text);
         }
         assert!(!p.old().join("a.m4a").exists() && p.new_dir().join("Album").join("b.m4a").is_file());
         // New songs go to the new folder, and that's that: it isn't asked about again.
-        assert_eq!(state.read().unwrap().folder, p.new_dir());
+        assert_eq!(state.read().unwrap_or_else(|e| e.into_inner()).folder, p.new_dir());
         assert_eq!(offer(&p.restart(), &p.music()), None);
         drop(lock);
         // Deleted later, it isn't taken for another file in the new folder.
         std::fs::remove_file(&held).unwrap();
-        let st = state.read().unwrap();
+        let st = state.read().unwrap_or_else(|e| e.into_inner());
         assert_eq!(super::super::there(&st, &st.index["held"]), None);
     }
 }
@@ -294,7 +294,7 @@ fn with_every_file_in_use_nothing_changes() {
     drop(lock);
     assert!(a.is_file() && !p.new_dir().exists() && !p.data().join(JOURNAL).exists());
     // The old folder is still the one, and it's asked about on the next start.
-    assert_eq!(state.read().unwrap().folder, p.old());
+    assert_eq!(state.read().unwrap_or_else(|e| e.into_inner()).folder, p.old());
     assert!(offer(&p.restart(), &p.music()).is_some());
 }
 
@@ -326,21 +326,21 @@ fn its_offered_only_for_the_default_folder_by_its_old_name_with_something_in_it(
     write(&p.old().join("a.m4a"), "a");
     assert!(offered());
     // A folder of the listener's own.
-    state.write().unwrap().folder = p.music().join("mine");
+    state.write().unwrap_or_else(|e| e.into_inner()).folder = p.music().join("mine");
     assert!(!offered());
     assert_eq!(carry(&state, &p.data(), &p.music()), Moved::Nothing);
     // On Windows the case of a path's letters doesn't make it another.
-    state.write().unwrap().folder = p.music().join("YTM-RS");
+    state.write().unwrap_or_else(|e| e.into_inner()).folder = p.music().join("YTM-RS");
     assert_eq!(offered(), cfg!(windows));
     // The new name already.
-    state.write().unwrap().folder = p.new_dir();
-    state.write().unwrap().default_name = DEFAULT_NAMES[0];
+    state.write().unwrap_or_else(|e| e.into_inner()).folder = p.new_dir();
+    state.write().unwrap_or_else(|e| e.into_inner()).default_name = DEFAULT_NAMES[0];
     assert!(!offered());
     // Not asked, or answered No: nothing on disk changes.
     assert_eq!(p.files().keys().collect::<Vec<_>>(), ["ytm-rs/a.m4a"]);
     // A file by the new folder's name.
-    state.write().unwrap().folder = p.old();
-    state.write().unwrap().default_name = DEFAULT_NAMES[1];
+    state.write().unwrap_or_else(|e| e.into_inner()).folder = p.old();
+    state.write().unwrap_or_else(|e| e.into_inner()).default_name = DEFAULT_NAMES[1];
     write(&p.new_dir(), "a file");
     assert!(!offered());
 }
@@ -354,10 +354,10 @@ fn a_song_that_wasnt_moved_is_never_given_another_file() {
     let same = write(&p.old().join("Same.m4a"), "old same");
     write(&p.new_dir().join("Same.m4a"), "new same");
     let state = p.state(&songs);
-    state.write().unwrap().index.extend(p.state(&[("same", same.clone())]).into_inner().unwrap().index);
+    state.write().unwrap_or_else(|e| e.into_inner()).index.extend(p.state(&[("same", same.clone())]).into_inner().unwrap().index);
     assert!(save_index(&state, false));
-    let other = p.with_index(state.read().unwrap().index.clone());
-    let unmoved = |state: &RwLock<State>| ["gone", "lost"].map(|id| state.read().unwrap().index[id].path.clone()) == [p.old().join("3.m4a"), p.old().join("4.m4a")];
+    let other = p.with_index(state.read().unwrap_or_else(|e| e.into_inner()).index.clone());
+    let unmoved = |state: &RwLock<State>| ["gone", "lost"].map(|id| state.read().unwrap_or_else(|e| e.into_inner()).index[id].path.clone()) == [p.old().join("3.m4a"), p.old().join("4.m4a")];
     assert!(unmoved(&p.restart()));
     assert_eq!(carry(&state, &p.data(), &p.music()), Moved::All);
     assert!(unmoved(&state) && unmoved(&p.restart()));
@@ -367,9 +367,9 @@ fn a_song_that_wasnt_moved_is_never_given_another_file() {
     // not the file that has its name now, which it could delete.
     let data = p.root.join("data2");
     std::fs::create_dir_all(&data).unwrap();
-    other.write().unwrap().file = data.join("downloads.json");
+    other.write().unwrap_or_else(|e| e.into_inner()).file = data.join("downloads.json");
     recover(&other, &data, &p.music());
-    assert_eq!(other.read().unwrap().index["same"].path, same);
+    assert_eq!(other.read().unwrap_or_else(|e| e.into_inner()).index["same"].path, same);
     assert!(unmoved(&other));
 }
 
@@ -391,7 +391,7 @@ fn a_song_gone_from_the_new_folder_isnt_given_the_file_that_comes() {
             assert_eq!(outcome.ok(), stop.is_none().then_some(Moved::All));
             for state in stop.is_none().then_some(state).into_iter().chain([p.restart(), p.restart()]) {
                 assert_eq!((text_of(&state, "a"), text_of(&state, "b")), ("a".into(), "b".into()));
-                let st = state.read().unwrap();
+                let st = state.read().unwrap_or_else(|e| e.into_inner());
                 assert_eq!((&st.index["dead"].path, &st.index["deep"].path), (&dead, &deep));
                 assert!(!dead.exists() && !deep.exists());
             }
@@ -410,7 +410,7 @@ fn a_journal_cant_lead_out_of_the_folders() {
         let state = p.state(&[("a", a.clone())]);
         Journal { from, to, songs: vec![Song { path: a.clone(), from: gone.into(), to: at.to_owned() }], done: false }.write(&p.data()).unwrap();
         recover(&state, &p.data(), &p.music());
-        state.read().unwrap().index["a"].path.clone()
+        state.read().unwrap_or_else(|e| e.into_inner()).index["a"].path.clone()
     };
     for bad in [Path::new("../../private/x.txt"), &private, Path::new("./../../private/x.txt"), Path::new("")] {
         assert_eq!(tampered(p.old(), p.new_dir(), bad, "a.m4a"), a, "{bad:?}");
@@ -458,7 +458,7 @@ fn songs_recorded_by_another_way_to_the_folder_go_with_it() {
                 assert_eq!(text_of(&state, id), text);
             }
             for (id, path) in &songs[5..] {
-                assert_eq!(&state.read().unwrap().index[*id].path, path);
+                assert_eq!(&state.read().unwrap_or_else(|e| e.into_inner()).index[*id].path, path);
             }
         }
     }
@@ -548,10 +548,10 @@ fn every_song_can_be_read_all_through_a_move() {
             s.spawn(|| {
                 while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                     for (id, _) in &songs {
-                        let path = state.read().unwrap().index[id].path.clone();
+                        let path = state.read().unwrap_or_else(|e| e.into_inner()).index[id].path.clone();
                         match super::super::read_file(&state, &path, |p| std::fs::read_to_string(p)) {
                             Ok(text) if text == *id => _ = found.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-                            other => missed.lock().unwrap().push((id, other)),
+                            other => missed.lock().unwrap_or_else(|e| e.into_inner()).push((id, other)),
                         }
                     }
                 }
@@ -584,7 +584,7 @@ fn a_folder_thats_a_link_is_renamed_and_what_it_leads_to_stays() {
     let state = p.state(&[("a", p.old().join("Album").join("a.m4a"))]);
     assert_eq!(carry(&state, &p.data(), &p.music()), Moved::All);
     assert!(std::fs::symlink_metadata(p.new_dir()).unwrap().is_symlink() && std::fs::symlink_metadata(p.old()).is_err());
-    assert_eq!(state.read().unwrap().index["a"].path, p.new_dir().join("Album").join("a.m4a"));
+    assert_eq!(state.read().unwrap_or_else(|e| e.into_inner()).index["a"].path, p.new_dir().join("Album").join("a.m4a"));
     assert_eq!(text_of(&p.restart(), "a"), "a");
     assert!(drive.join("Album").join("a.m4a").is_file());
 }

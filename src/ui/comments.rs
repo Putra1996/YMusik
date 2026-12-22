@@ -426,7 +426,7 @@ fn sweep(gifs: &mut HashMap<String, GifSlot>, now: Instant) {
 
 /// Every frame: attachments no longer on screen give their frames and textures back.
 pub fn sweep_gifs() {
-    let mut st = STATE.lock().unwrap();
+    let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
     if !st.gifs.is_empty() {
         sweep(&mut st.gifs, Instant::now());
     }
@@ -435,7 +435,7 @@ pub fn sweep_gifs() {
 /// Drop the decoded attachments (the window stays hidden: `trim_hidden`). Shown again,
 /// the ones on screen are fetched anew.
 pub fn forget_gifs() {
-    STATE.lock().unwrap().gifs.clear();
+    STATE.lock().unwrap_or_else(|e| e.into_inner()).gifs.clear();
 }
 
 async fn download_capped(http: &reqwest::Client, url: &str) -> Option<Vec<u8>> {
@@ -470,7 +470,7 @@ fn fetch_gif(app: &App, url: String) {
     let backend = app.backend.clone();
     app.backend.spawn(async move {
         let decoded = in_turn(async {
-            if !wanted(&STATE.lock().unwrap().gifs, &url) {
+            if !wanted(&STATE.lock().unwrap_or_else(|e| e.into_inner()).gifs, &url) {
                 return None;
             }
             Some(match download_capped(&http, &url).await {
@@ -480,7 +480,7 @@ fn fetch_gif(app: &App, url: String) {
         })
         .await;
         if let Some(decoded) = decoded {
-            store_gif(&mut STATE.lock().unwrap().gifs, &url, decoded, Instant::now());
+            store_gif(&mut STATE.lock().unwrap_or_else(|e| e.into_inner()).gifs, &url, decoded, Instant::now());
             backend.wake();
         }
     });
@@ -538,7 +538,7 @@ fn open_thread(st: &mut State, app: &App, id: &str, token: String) {
 /// What came back for a `Req::Comments`, `Req::CommentsPage` or `Req::CommentAction`, by
 /// its tag (`None`: it failed).
 pub fn on_page(tag: &str, page: Option<Value>) {
-    let mut guard = STATE.lock().unwrap();
+    let mut guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let st = &mut *guard;
     st.pending.remove(tag);
     if let Some(video) = tag.strip_prefix("video:") {
@@ -644,7 +644,7 @@ enum Act {
 /// The panel: the count and Top / Newest, the comment box, then the comments.
 pub fn panel(app: &mut App, ui: &mut Ui) {
     let Some(video) = app.playing_id().map(str::to_owned) else { return };
-    let mut guard = STATE.lock().unwrap();
+    let mut guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let st = &mut *guard;
     // Another song: its own comments, asked for only now that the panel shows.
     if st.video.as_deref() != Some(video.as_str()) {

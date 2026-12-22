@@ -442,14 +442,14 @@ mod tests {
         let downloaded = || {
             if looks.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 1 {
                 let d = d.clone();
-                *remover.lock().unwrap() = Some(std::thread::spawn(move || remove(&d, "race")));
+                *remover.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::thread::spawn(move || remove(&d, "race")));
                 // Room for an unsynchronized removal to run before the file is there.
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
             false
         };
         assert_eq!(store(&d, "race", &s, epoch(&d), downloaded), Ok(()));
-        remover.lock().unwrap().take().unwrap().join().unwrap();
+        remover.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap().join().unwrap();
         assert!(!dir(&d).join("race.cache").exists(), "the removal ran after the write");
         let _ = std::fs::remove_dir_all(&d);
     }

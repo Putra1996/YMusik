@@ -1877,15 +1877,15 @@ impl App {
         }
         // YTM_UPLOAD=<file>[|<file>…] uploads those files as if they had been picked together.
         if let Some(f) = std::env::var("YTM_UPLOAD").ok().filter(|f| !f.is_empty()) {
-            *app.picked_uploads.lock().unwrap() = Some(f.split('|').map(Into::into).collect());
+            *app.picked_uploads.lock().unwrap_or_else(|e| e.into_inner()) = Some(f.split('|').map(Into::into).collect());
         }
         // Dev hooks: YTM_EXPORT_SETTINGS=<file> and YTM_IMPORT_SETTINGS=<file> act as if that
         // file had been picked in Settings › Advanced; not again in the copy an import restarts.
         let restarted = std::env::args().any(|a| a.starts_with("--after="));
         if let Some(f) = dev_var("YTM_EXPORT_SETTINGS") {
-            *app.settings_file.lock().unwrap() = Some(settings_file::Picked::Export(f.into()));
+            *app.settings_file.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings_file::Picked::Export(f.into()));
         } else if let Some(f) = dev_var("YTM_IMPORT_SETTINGS").filter(|_| !restarted) {
-            *app.settings_file.lock().unwrap() = Some(settings_file::Picked::Import(settings_file::read(f.as_ref())));
+            *app.settings_file.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings_file::Picked::Import(settings_file::read(f.as_ref())));
         }
         // Dev hook: YTM_PROXY_INPUT=<address> opens Settings › Network on Custom with it typed in.
         if let Some(v) = dev_var("YTM_PROXY_INPUT") {
@@ -2616,7 +2616,7 @@ impl eframe::App for App {
         }
         self.request_lyric_extras();
         // Upload: files from the picker, or dropped onto the window.
-        let mut files = self.picked_uploads.lock().unwrap().take().unwrap_or_default();
+        let mut files = self.picked_uploads.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap_or_default();
         files.extend(ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_owned()).filter(|p| !p.as_os_str().is_empty()).collect::<Vec<_>>()));
         if !files.is_empty() {
             self.upload_files(files);
@@ -3590,7 +3590,7 @@ fn frame_pace(raw: &egui::RawInput, full_rate: bool) {
         geometry: Option<(Option<egui::Rect>, Option<egui::Rect>)>,
     }
     static STATE: std::sync::Mutex<State> = std::sync::Mutex::new(State { last: None, geometry: None });
-    let mut state = STATE.lock().unwrap();
+    let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let geometry = (raw.screen_rect, raw.viewport().outer_rect);
     let geometry_changed = state.geometry.replace(geometry).is_some_and(|g| g != geometry);
     let acting = full_rate

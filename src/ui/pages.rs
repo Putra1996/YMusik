@@ -3310,7 +3310,7 @@ fn settings_sources(app: &mut App, ui: &mut Ui) {
     // An address whose check came back: each source is asked about before it's kept.
     // Not while another dialog is open, which the question would take the place of; it
     // waits for that one to close.
-    let checked = if app.dialog.is_some() { None } else { app.source_check.lock().unwrap().take_if(|c| c.is_some()).flatten() };
+    let checked = if app.dialog.is_some() { None } else { app.source_check.lock().unwrap_or_else(|e| e.into_inner()).take_if(|c| c.is_some()).flatten() };
     match checked {
         Some(Ok(source)) if asks_before_adding(&crate::sources::current(), &source) => app.dialog = Some(super::Dialog::ConfirmSource(source)),
         // In the list already, which it says.
@@ -3320,7 +3320,7 @@ fn settings_sources(app: &mut App, ui: &mut Ui) {
     }
     let list = crate::sources::current();
     let test = {
-        let mut test = app.source_test.lock().unwrap();
+        let mut test = app.source_test.lock().unwrap_or_else(|e| e.into_inner());
         forget_gone(&mut test, &list);
         test.clone()
     };
@@ -3348,7 +3348,7 @@ fn settings_sources(app: &mut App, ui: &mut Ui) {
             return;
         }
         ui.add_space(12.0);
-        let checking = matches!(*app.source_check.lock().unwrap(), Some(None));
+        let checking = matches!(*app.source_check.lock().unwrap_or_else(|e| e.into_inner()), Some(None));
         // Not before the saved list is read: there'd be nothing to add it to.
         let ready = !checking && crate::sources::loaded() && !app.source_url.trim().is_empty();
         let field = super::text_field(ui, tr!("settings-source-address"), &mut app.source_url, false, "https://");
@@ -3378,16 +3378,16 @@ fn settings_sources(app: &mut App, ui: &mut Ui) {
         if save_sources(app, &changed) {
             app.source_note = None;
             // (One that's still running goes on, and is said when it's done.)
-            app.source_test.lock().unwrap().take_if(|(_, found)| found.is_some());
+            app.source_test.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(_, found)| found.is_some());
         }
     }
     if let Some(s) = try_out.and_then(|i| list.get(i)) {
         // Off this thread, as the check of one being added is.
         let (slot, b, url) = (app.source_test.clone(), app.backend.clone(), s.url.clone());
-        *slot.lock().unwrap() = Some((url.clone(), None));
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some((url.clone(), None));
         app.backend.spawn(async move {
             let found = crate::sources::test(&url).await;
-            *slot.lock().unwrap() = Some((url, Some(found)));
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some((url, Some(found)));
             b.wake();
         });
     }
@@ -3395,10 +3395,10 @@ fn settings_sources(app: &mut App, ui: &mut Ui) {
         // Asked off this thread: the page stays as it is until the answer comes.
         let (slot, b, pasted) = (app.source_check.clone(), app.backend.clone(), app.source_url.trim().to_owned());
         app.source_note = None;
-        *slot.lock().unwrap() = Some(None);
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(None);
         app.backend.spawn(async move {
             let checked = crate::sources::check(&pasted).await;
-            *slot.lock().unwrap() = Some(Some(checked));
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Some(checked));
             b.wake();
         });
     }
@@ -5112,7 +5112,7 @@ fn network(app: &mut App, ui: &mut Ui) {
     });
     if let Some(s) = pick {
         app.proxy_error = None;
-        *app.proxy_test.lock().unwrap() = None;
+        *app.proxy_test.lock().unwrap_or_else(|e| e.into_inner()) = None;
         app.proxy_mode = s.clone();
         // System and Off take effect as picked; a custom address once it's saved.
         if !matches!(s, Setting::Custom(_)) {
@@ -5177,7 +5177,7 @@ fn network(app: &mut App, ui: &mut Ui) {
         ui.add_space(8.0);
     }
     divider(ui);
-    let result = app.proxy_test.lock().unwrap().clone();
+    let result = app.proxy_test.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let desc = match &result {
         Some(Some((_, msg))) => msg.clone(),
         Some(None) => tr!("settings-checking").to_owned(),
@@ -5192,13 +5192,13 @@ fn network(app: &mut App, ui: &mut Ui) {
                 other => other.clone(),
             };
             let (slot, b) = (app.proxy_test.clone(), app.backend.clone());
-            *slot.lock().unwrap() = Some(None);
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(None);
             app.backend.spawn(async move {
                 let out = match proxy::test(&s).await {
                     Ok(t) => (true, tr!("settings-test-working", ms = t.as_millis() as u64)),
                     Err(e) => (false, tr!("settings-test-failed", error = format!("{e:#}"))),
                 };
-                *slot.lock().unwrap() = Some(Some(out));
+                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Some(out));
                 b.wake();
             });
         }

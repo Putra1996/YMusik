@@ -1652,7 +1652,7 @@ async fn find_in(state: &State, list: &[UserSource], want: &Want<'_>, purpose: P
                 break;
             }
             let started = Instant::now();
-            *asking.lock().unwrap() = Some((s, started));
+            *asking.lock().unwrap_or_else(|e| e.into_inner()) = Some((s, started));
             let heard = AtomicBool::new(false);
             let turn = Turn { until, play: !saving, waited: AtomicBool::new(false) };
             let answer = ask(state, s, want, purpose, id, &turn, &heard).await;
@@ -1671,14 +1671,14 @@ async fn find_in(state: &State, list: &[UserSource], want: &Want<'_>, purpose: P
                 Err(_) if state.first_said(s, want.title) => log::info!("source {}: its answer can't be used", s.name),
                 Err(_) => {}
             }
-            *asking.lock().unwrap() = None;
+            *asking.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
         None
     };
     match tokio::time::timeout_at(until, all).await {
         Ok(found) => found,
         Err(_) => {
-            if let Some((s, started)) = asking.lock().unwrap().take() {
+            if let Some((s, started)) = asking.lock().unwrap_or_else(|e| e.into_inner()).take() {
                 not_now(s, Fail::Slow, started);
             }
             None
@@ -1957,7 +1957,7 @@ mod tests {
                     if target.is_empty() {
                         continue;
                     }
-                    log.lock().unwrap().push(head);
+                    log.lock().unwrap_or_else(|e| e.into_inner()).push(head);
                     let _ = match route(&target) {
                         Reply::Json(body) => conn.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()),
                         Reply::Said(code, body) => conn.write_all(format!("HTTP/1.1 {code} Said\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()),
@@ -1977,7 +1977,7 @@ mod tests {
 
         /// What was asked for, in order: each request's path and query.
         fn targets(&self) -> Vec<String> {
-            self.seen.lock().unwrap().iter().map(|head| head.split_whitespace().nth(1).unwrap_or_default().to_owned()).collect()
+            self.seen.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|head| head.split_whitespace().nth(1).unwrap_or_default().to_owned()).collect()
         }
 
         fn source(&self, path: &str) -> UserSource {
@@ -2929,7 +2929,7 @@ mod tests {
         // Its manifest, then one search: a fixed one, as any search is made.
         assert_eq!(mock.targets(), ["/t0ken/manifest.json?key=s3cret", "/t0ken/search?key=s3cret&q=Clair+de+Lune+Claude+Debussy&quality=lossless"]);
         // Nothing of YouTube's goes along.
-        for head in mock.seen.lock().unwrap().iter().map(|head| head.to_lowercase()) {
+        for head in mock.seen.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|head| head.to_lowercase()) {
             for header in ["cookie", "authorization", "x-goog", "x-youtube", "x-origin", "referer"] {
                 assert!(!head.contains(header), "{header} sent to a source");
             }
@@ -3123,7 +3123,7 @@ mod tests {
         let t0 = tokio::time::Instant::now();
         assert!(find_in(&state, &list, &want, Purpose::Download, &|_| false, Some("v1"), Some(&go)).await.is_none());
         assert_eq!(t0.elapsed(), REQUEST, "one wait of its own");
-        assert_eq!(*again.lock().unwrap(), [mark(&list[0].url); 2], "through with it at once");
+        assert_eq!(*again.lock().unwrap_or_else(|e| e.into_inner()), [mark(&list[0].url); 2], "through with it at once");
         assert_eq!(state.inner().strikes[&list[0].url].0, 1);
         assert!(state.cooling(&list[0]) && !state.resting(&list[0].url));
         // The next go at it doesn't wait for it again. The time says so: the mock counts on a
@@ -3360,7 +3360,7 @@ mod tests {
         let again = Mutex::new(Vec::new());
         let go = Go { started: Instant::now(), again: &again };
         assert_eq!(find_in(&state, &list, &want, Purpose::Download, &all, Some("v1"), Some(&go)).await.unwrap().source, "Mock second");
-        assert_eq!(*again.lock().unwrap(), [mark(&list[0].url)]);
+        assert_eq!(*again.lock().unwrap_or_else(|e| e.into_inner()), [mark(&list[0].url)]);
         assert!(!state.inner().strikes.contains_key(&list[0].url), "not counted against it the first time");
         assert!(state.inner().resting[&list[0].url] <= Instant::now() + REST && !state.cooling(&list[0]));
         // (For longer than that from here on, so that what follows doesn't go by how
@@ -3381,7 +3381,7 @@ mod tests {
         let started = Instant::now();
         assert!(find_in(&state, &list, &want, Purpose::Download, &all, Some("v1"), Some(&Go { started, again: &again })).await.is_some());
         assert!(busy.targets().len() > asked);
-        assert_eq!(*again.lock().unwrap(), [mark(&list[0].url); 2], "and the download is through with it");
+        assert_eq!(*again.lock().unwrap_or_else(|e| e.into_inner()), [mark(&list[0].url); 2], "and the download is through with it");
         state.rest(&list[0].url, long);
         assert_eq!(state.inner().strikes[&list[0].url].0, 1);
         assert!(state.back_at(&list, &all).is_some());
@@ -3547,7 +3547,7 @@ mod tests {
                 assert!(!state.cooling(&list[0]));
                 state.inner().resting.remove(&list[0].url);
             }
-            assert_eq!(again.lock().unwrap().len(), 2);
+            assert_eq!(again.lock().unwrap_or_else(|e| e.into_inner()).len(), 2);
             // It has it the next time.
             assert!(find_in(&state, &list, &want, Purpose::Download, &all, None, Some(&go)).await.is_some());
             state.inner().left_alone.clear();

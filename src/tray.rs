@@ -242,7 +242,7 @@ fn cut(s: &str, max: usize, len: impl Fn(&str) -> usize) -> String {
 
 fn push(cmd: Cmd, wake: &impl Fn()) {
     INTERACTING.store(true, Ordering::Relaxed);
-    PENDING.lock().unwrap().push(cmd);
+    PENDING.lock().unwrap_or_else(|e| e.into_inner()).push(cmd);
     wake();
 }
 
@@ -254,7 +254,7 @@ fn interact(wake: &impl Fn()) {
 
 /// Clicks since the last call.
 pub fn take() -> Vec<Cmd> {
-    std::mem::take(&mut *PENDING.lock().unwrap())
+    std::mem::take(&mut *PENDING.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// The UI may be losing focus because a tray icon or menu is being used.

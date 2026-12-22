@@ -68,7 +68,7 @@ pub(super) fn offer(state: &RwLock<State>, music: &Path) -> Option<Offer> {
 fn survey(state: &RwLock<State>, music: &Path) -> Option<Survey> {
     let [to, from] = DEFAULT_NAMES.map(|n| music.join(n));
     let paths: HashSet<PathBuf> = {
-        let st = state.read().unwrap();
+        let st = state.read().unwrap_or_else(|e| e.into_inner());
         if st.default_name != DEFAULT_NAMES[1] || !same_dir(&st.folder, &from) {
             return None;
         }
@@ -259,7 +259,7 @@ pub(super) fn recover(state: &RwLock<State>, data_dir: &Path, music: &Path) {
 
 /// Put the songs that moved at their new paths, by their old.
 fn record(state: &RwLock<State>, moved: HashMap<PathBuf, PathBuf>) {
-    let mut st = state.write().unwrap();
+    let mut st = state.write().unwrap_or_else(|e| e.into_inner());
     for e in st.index.values_mut() {
         if let Some(new) = moved.get(&e.path) {
             e.path.clone_from(new);
@@ -299,7 +299,7 @@ pub(super) fn carry(state: &RwLock<State>, data_dir: &Path, music: &Path) -> Mov
         return Moved::Nothing;
     }
     step();
-    state.write().unwrap().moved = journal.expected();
+    state.write().unwrap_or_else(|e| e.into_inner()).moved = journal.expected();
 
     // Whole when nothing in it goes by another name.
     let whole = if mover.taken.is_empty() && missing(&mover.to) { rename_new(&mover.from, &mover.to) } else { Err(io::ErrorKind::AlreadyExists.into()) };
@@ -324,7 +324,7 @@ pub(super) fn carry(state: &RwLock<State>, data_dir: &Path, music: &Path) -> Mov
     step();
     let (left, done) = (mover.left + steps.len(), mover.done);
     if done.is_empty() {
-        state.write().unwrap().moved.clear();
+        state.write().unwrap_or_else(|e| e.into_inner()).moved.clear();
         Journal::remove(data_dir);
         return Moved::Nothing;
     }
@@ -339,7 +339,7 @@ pub(super) fn carry(state: &RwLock<State>, data_dir: &Path, music: &Path) -> Mov
         }
     }
     step();
-    let mut st = state.write().unwrap();
+    let mut st = state.write().unwrap_or_else(|e| e.into_inner());
     st.default_name = DEFAULT_NAMES[0];
     // Unless another was picked meanwhile.
     if same_dir(&st.folder, &journal.from) {

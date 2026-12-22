@@ -109,12 +109,12 @@ fn received(msg: &str) -> Option<Link> {
 
 /// Queue a link for the UI (e.g. from the launch arguments).
 pub fn push(link: Link) {
-    PENDING.lock().unwrap().push(link);
+    PENDING.lock().unwrap_or_else(|e| e.into_inner()).push(link);
 }
 
 /// Links received since the last call, oldest first.
 pub fn take() -> Vec<Link> {
-    std::mem::take(&mut *PENDING.lock().unwrap())
+    std::mem::take(&mut *PENDING.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// Whether a later launch asked for the window since the last call.

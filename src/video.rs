@@ -597,7 +597,7 @@ impl Shared {
     /// Waits while `wait` holds for the frames, until the UI takes one, it stops, or
     /// `most` passes. Once only: the caller looks again (the clock may have jumped).
     fn nap(&self, wait: impl FnOnce(&VecDeque<Frame>) -> bool, most: Duration) {
-        let frames = self.frames.lock().unwrap();
+        let frames = self.frames.lock().unwrap_or_else(|e| e.into_inner());
         // Under the lock, as `stop` and `took` tell under it too: no word goes missing.
         if self.stop.load(Ordering::Relaxed) || !wait(&frames) {
             return;
@@ -613,7 +613,7 @@ impl Shared {
     fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
         // Taken and let go, so a thread between looking at `stop` and waiting has waited.
-        drop(self.frames.lock().unwrap());
+        drop(self.frames.lock().unwrap_or_else(|e| e.into_inner()));
         self.taken.notify_all();
     }
 }
@@ -660,7 +660,7 @@ impl Player {
     /// The frame to show now, if a newer one than the last is due.
     pub fn take_due(&self) -> Option<Frame> {
         let now = self.status.position_smooth().as_secs_f64();
-        let mut frames = self.shared.frames.lock().unwrap();
+        let mut frames = self.shared.frames.lock().unwrap_or_else(|e| e.into_inner());
         let mut due = None;
         while frames.front().is_some_and(|f| f.pts <= now) {
             due = frames.pop_front();
@@ -802,7 +802,7 @@ fn run(stream: &VideoStream, http: reqwest::Client, status: &AudioStatus, shared
     // Since starting or starting over, until there's a picture: for the log.
     let mut waiting_since = Some((std::time::Instant::now(), fragments[next].start));
     // The earliest frame still to show.
-    let showing_from = |last_out: f64| shared.frames.lock().unwrap().front().map_or(last_out, |f| f.pts);
+    let showing_from = |last_out: f64| shared.frames.lock().unwrap_or_else(|e| e.into_inner()).front().map_or(last_out, |f| f.pts);
     'play: while !shared.stop.load(Ordering::Relaxed) {
         let clock = status.position_smooth().as_secs_f64();
         if let Some(at) = restart.take().or_else(|| seek_target(&fragments, next, clock, showing_from(last_out))) {
@@ -811,7 +811,7 @@ fn run(stream: &VideoStream, http: reqwest::Client, status: &AudioStatus, shared
             waiting_since = Some((std::time::Instant::now(), clock));
             decoder = new_decoder(&track)?;
             pending.clear();
-            shared.frames.lock().unwrap().clear();
+            shared.frames.lock().unwrap_or_else(|e| e.into_inner()).clear();
             (pushed, skip_to) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
         }
         if next >= fragments.len() {
@@ -819,7 +819,7 @@ fn run(stream: &VideoStream, http: reqwest::Client, status: &AudioStatus, shared
             shared.nap(|_| true, LOOK_EVERY);
             continue;
         }
-        if shared.frames.lock().unwrap().len() >= READY {
+        if shared.frames.lock().unwrap_or_else(|e| e.into_inner()).len() >= READY {
             shared.nap(|f| f.len() >= READY, LOOK_EVERY);
             continue;
         }
@@ -909,12 +909,12 @@ fn run(stream: &VideoStream, http: reqwest::Client, status: &AudioStatus, shared
                         restart = Some(at);
                         continue 'play;
                     }
-                    if shared.frames.lock().unwrap().len() < READY {
+                    if shared.frames.lock().unwrap_or_else(|e| e.into_inner()).len() < READY {
                         break;
                     }
                     shared.nap(|f| f.len() >= READY, LOOK_EVERY);
                 }
-                shared.frames.lock().unwrap().push_back(frame);
+                shared.frames.lock().unwrap_or_else(|e| e.into_inner()).push_back(frame);
                 pushed = pts;
                 if let Some((since, from)) = waiting_since.take() {
                     log::info!("video: picture {:.0} ms after starting at {from:.1} s", since.elapsed().as_secs_f64() * 1000.0);
@@ -1216,7 +1216,7 @@ impl Loop {
     pub fn take_due(&mut self, now: f64, playing: bool) -> Option<Frame> {
         let dt = self.last.map_or(0.0, |l| (now - l).clamp(0.0, 0.1));
         self.last = Some(now);
-        let mut frames = self.shared.frames.lock().unwrap();
+        let mut frames = self.shared.frames.lock().unwrap_or_else(|e| e.into_inner());
         // The first frame starts the clock, so a slow start doesn't skip the clip's opening.
         if playing && self.started {
             self.clock += dt;
@@ -1276,7 +1276,7 @@ fn room(shared: &Shared, ready: usize, most: Duration) -> bool {
         if shared.stop.load(Ordering::Relaxed) {
             return false;
         }
-        if shared.frames.lock().unwrap().len() < ready {
+        if shared.frames.lock().unwrap_or_else(|e| e.into_inner()).len() < ready {
             return true;
         }
         shared.nap(|f| f.len() >= ready, most);
@@ -1314,7 +1314,7 @@ fn run_loop(url: &str, http: &reqwest::Client, side: u32, shared: &Shared) -> an
             if !room() {
                 return Ok(());
             }
-            shared.frames.lock().unwrap().push_back(Frame { pts: at(pts), image });
+            shared.frames.lock().unwrap_or_else(|e| e.into_inner()).push_back(Frame { pts: at(pts), image });
         }
         // The last few, which the decoder holds back for reordering.
         let rest: Vec<egui::ColorImage> = decoder.flush_remaining().unwrap_or_default().iter().map(|yuv| scaled_image(yuv, (yuv.dimensions().0 / side as usize).max(1), track.colors)).collect();
@@ -1323,7 +1323,7 @@ fn run_loop(url: &str, http: &reqwest::Client, side: u32, shared: &Shared) -> an
             if !room() {
                 return Ok(());
             }
-            shared.frames.lock().unwrap().push_back(Frame { pts: at(pts), image });
+            shared.frames.lock().unwrap_or_else(|e| e.into_inner()).push_back(Frame { pts: at(pts), image });
         }
     }
     Ok(())
@@ -1354,7 +1354,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             while room(&shared, ready, Duration::from_secs(60)) {
-                shared.frames.lock().unwrap().push_back(blank(0.0));
+                shared.frames.lock().unwrap_or_else(|e| e.into_inner()).push_back(blank(0.0));
                 tx.send(true).unwrap();
             }
             tx.send(false).unwrap();
@@ -1386,7 +1386,7 @@ mod tests {
     #[test]
     fn a_player_dropped_while_its_thread_waits_ends_it() {
         let shared = Arc::new(Shared::default());
-        shared.frames.lock().unwrap().extend([blank(10.0), blank(11.0)]);
+        shared.frames.lock().unwrap_or_else(|e| e.into_inner()).extend([blank(10.0), blank(11.0)]);
         let rx = waiting_thread(shared.clone(), 2);
         assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
         let status = Arc::new(AudioStatus::default());

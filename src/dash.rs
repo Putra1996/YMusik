@@ -995,7 +995,7 @@ pub(crate) mod made {
             }
             let head = String::from_utf8(head).unwrap();
             let target = head.split(' ').nth(1).unwrap().to_owned();
-            seen.lock().unwrap().push(head);
+            seen.lock().unwrap_or_else(|e| e.into_inner()).push(head);
             let a = answer(&target, addr);
             let mut out = format!("HTTP/1.1 {} Some\r\nConnection: close\r\n", a.status);
             if let Some(to) = &a.to {
@@ -1011,7 +1011,7 @@ pub(crate) mod made {
         }
 
         pub fn seen(&self) -> Vec<String> {
-            self.seen.lock().unwrap().clone()
+            self.seen.lock().unwrap_or_else(|e| e.into_inner()).clone()
         }
     }
 }
