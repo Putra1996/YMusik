@@ -22,12 +22,13 @@ dicatat di sini sesuai syarat lisensi.
 | T-5 | `directories` 6.0.0 unmaintained (RUSTSEC-2020-0054), dipakai langsung di 5 tempat | Rendah | **Diperbaiki** (modul `src/paths.rs`, crate dilepas) |
 | T-6 | `SECURITY.md` masih menyebut 0.3.x sebagai versi yang didukung, padahal aplikasi 0.5.0 | Rendah | **Diperbaiki** |
 | T-7 | CI Advisories upstream gagal pada commit target — persis karena K-1 | — | **Terjelaskan** |
-| R-1 | 179 pemakaian `unsafe`, **1.275** `unwrap`/`expect`/`panic!` di luar test di `src/` | Catatan | Turun dari 1.402; dijaga ratchet `tools/panics.py` |
+| R-1 | 179 pemakaian `unsafe`, **845** `unwrap`/`expect`/`panic!` di luar test di `src/` | Catatan | Turun dari 1.402; dijaga ratchet `tools/panics.py` |
 | T-8 | Kode room Jam 6 karakter (31⁶ ≈ 887 juta) dan percobaan gabung tidak dibatasi per-IP | Sedang | Dilaporkan; perbaikan di luar kode (rate limit Cloudflare), didokumentasikan |
 | T-9 | Judul/artis/album/durasi lagu dikirim ke `lyrics.aerimusic.app`; ada JWT tersimpan | Rendah (privasi) | **Didokumentasikan** di README, bisa dimatikan (`YTM_LYRICS_SERVER=off`) |
-| T-10 | 127 `lock().unwrap()` di `backend.rs`: satu panik = mutex poisoned untuk semua thread | Sedang | **Diperbaiki** (127 → `unwrap_or_else(into_inner)`) |
+| T-10 | `lock()`/`read()`/`write()` di-unwrap: satu panik = lock poisoned untuk semua thread | Sedang | **Diperbaiki** (523 tempat di seluruh `src/`) |
 | T-11 | Id anggota Jam dibuat dengan `js_sys::Math::random()` (bukan CSPRNG) | Rendah | Dilaporkan |
 | T-12 | `xdg-open` menerima target apa adanya, termasuk yang berawalan `-` | Rendah | **Diperbaiki** (`openable()`) |
+| T-13 | Updater mengambil rilis dari `grapedjuice/ytm-rs`: pembaruan otomatis akan menimpa fork ini dengan versi upstream yang rentan | Tinggi | **Diperbaiki** (feed menunjuk `Putra1996/YMusik`) |
 
 Kesimpulan singkat: satu masalah keamanan nyata dan **dapat dieksploitasi** (K-1) sudah ditambal,
 dua temuan lain (T-2, T-5) sudah dikerjakan sampai ada test-nya, dan sisanya pekerjaan yang perlu
@@ -310,10 +311,26 @@ menjaga state sederhana (`Inner` blok audio, `Option<StreamInfo>`, `RemoteState`
 `Vec` gambar). Total titik panik turun lagi: **1.275 → 1.169**. `try_lock().unwrap()` tidak disentuh:
 di situ gagal mengambil lock memang sinyal, bukan keracunan.
 
-Sisa pola yang **belum** (271 `lock().unwrap()` tersebar, terbanyak `transfer/sync.rs` 18,
-`shader.rs` 15, `video.rs` 14, `ui/transfer.rs` 14, `ui/pages.rs` 12), ditambah 124
-`read()/write().unwrap()` pada `RwLock`. Semuanya bisa disapu dengan cara yang sama; yang menahan
-adalah keinginan menguji aplikasinya, bukan ketidakjelasan perbaikannya.
+**Selesai (putaran kelima).** Sisanya dikerjakan sekaligus: 270 `lock()`, 77 `read()`, 49
+`write()` — **396 tempat** di 53 file, termasuk `ui/`, `downloads.rs`, `lyrics.rs`, `ytdlp.rs`,
+`cache.rs`, `transfer/`. Hasilnya: `grep -rn 'lock().unwrap()\|read().unwrap()\|write().unwrap()'
+src` hanya menyisakan satu baris, `held.try_lock().unwrap()` di dalam test — dan itu memang beda
+arti. Total titik panik: **1.402 → 845** (50 file, dari 80).
+
+### T-13 (Tinggi, diperbaiki): pembaruan otomatis menimpa fork dengan upstream
+
+`src/update.rs:63-65` mengambil daftar rilis dan aset dari `grapedjuice/ytm-rs`, dan aset rilis
+upstream bernama persis sama dengan yang dicari fork ini. Artinya aplikasi yang dibangun dari fork
+ini akan menawarkan — dan memasang — versi upstream berikutnya: `rquickjs` 0.14.0 yang rentan,
+updater tanpa pemeriksaan arsip, tanpa pin sertifikat Cast. Semua perbaikan di dokumen ini hilang
+diam-diam pada pembaruan pertama, tanpa satu pun pesan.
+
+**Perbaikan.** Ketiga konstanta feed menunjuk `Putra1996/YMusik`, jadi aplikasi memperbarui dirinya
+dari rilis fork ini (yang berkasnya sama namanya, karena CI di sini memakai skrip paket yang sama).
+Rilis `v0.5.1` dan seterusnya sudah membawa perubahan ini.
+
+Yang perlu diketahui kalau fork ini berhenti menerbitkan rilis: aplikasi akan bilang "tidak ada
+pembaruan", bukan menawarkan versi upstream — itu pilihan yang disengaja.
 
 ### T-12 (Rendah) — diperbaiki: target `xdg-open` bisa berbentuk opsi
 
@@ -338,13 +355,12 @@ nanti id dipakai untuk hal lain: pakai `crypto.getRandomValues` (lewat `web_sys`
 `deeplink.rs` 12, `shader.rs`, `media/thumbbar.rs`, `macos.rs`, `occluded.rs`), hampir semuanya FFI
 Win32/CoreGraphics/Skia dan pemanggilan mentah `qjs::`.
 
-Untuk panik, angkanya sekarang dihitung, bukan dikira-kira: **1.169** `unwrap`/`expect`/`panic!`/
-`unreachable!`/`todo!` di kode non-test `src/`, di 80 file (turun dari 1.402 setelah T-10).
+Untuk panik, angkanya sekarang dihitung, bukan dikira-kira: **845** `unwrap`/`expect`/`panic!`/
+`unreachable!`/`todo!` di kode non-test `src/`, di 50 file (turun dari 1.402 setelah T-10).
 Terbanyak `ui/lists.rs` 112, `ytdlp.rs` 108, `appicon.rs` 101, `backend.rs` 262 (dari 389). Yang paling berbahaya bukan jumlahnya,
 melainkan bentuknya: ratusan di antaranya `lock().unwrap()`. Satu thread yang panik saat memegang
 mutex membuat mutex itu *poisoned*, dan setiap `lock().unwrap()` berikutnya ikut panik — satu bug di
-satu tempat menjatuhkan seluruh aplikasi, bukan satu fitur. Yang di `backend.rs` sudah dibereskan
-(T-10); `stream.rs`, `audio.rs`, `transfer/mod.rs` dan `images.rs` belum.
+satu tempat menjatuhkan seluruh aplikasi, bukan satu fitur. Semuanya sudah dibereskan (T-10).
 
 `clippy::unwrap_used`/`expect_used` sebagai `warn` (rencana awal §7) **tidak bisa dipakai** di repo
 ini: keduanya lint `restriction`, jadi menyalakannya di 1.402 titik membuat `cargo clippy -D
@@ -380,13 +396,14 @@ $ python3 tools/advisories.py Cargo.lock /tmp/advisory-db
   baris rusak dilewati).
 - `safe_member()` (T-2 arsip) diuji standalone: **1 test, 18 bentuk nama**, termasuk `../x`,
   `..\x`, `/etc/…`, `C:\…`, `\\server\share\…`, dan nama yang hanya *mirip* (`..a`, `a..`).
-- `python3 tools/panics.py --check` di mesin ini: **1.169 titik panik di 80 file, tidak ada yang
-  bertambah** (setelah T-10 menurunkan 260 `lock().unwrap()` di enam file). Ratchet-nya diuji
+- `python3 tools/panics.py --check` di mesin ini: **845 titik panik di 50 file, tidak ada yang
+  bertambah** (setelah T-10 menurunkan 523 `lock()`/`read()`/`write()` di seluruh `src/`; 30 file
+  sekarang bersih dari titik panik). Ratchet-nya diuji
   dengan menambahkan satu `.unwrap()` ke `src/lyrics.rs`: skrip keluar 1 dengan anotasi
   `::error file=src/lyrics.rs,title=panic policy::22 -> 23`; setelah dikembalikan, keluar 0.
-- Penggantian 127 titik T-10 diperiksa mesin: pola `.lock().unwrap()` yang tersisa di `backend.rs`
-  **0** (`grep`), dan satu-satunya `try_lock().unwrap()` yang tertinggal sengaja dibiarkan karena
-  artinya beda (kegagalan mengambil lock di situ memang sinyal, bukan keracunan).
+- Penggantian 523 titik T-10 diperiksa mesin: `grep -rn 'lock().unwrap()\|read().unwrap()\|write().unwrap()' src`
+  hanya menyisakan satu baris, `held.try_lock().unwrap()` **di dalam test**, yang memang beda arti
+  (gagal mengambil lock di situ sinyal, bukan keracunan).
 
 ### 5.1 Bagian yang sudah diaudit dan tidak ditemukan masalah
 
@@ -490,9 +507,9 @@ Yang tersisa, berurutan menurut nilai:
 8. **T-8**: aturan Cloudflare Rate Limiting pada `/jam/*` (atau binding `ratelimit` di
    `wrangler.jsonc`) — di luar kode aplikasi, jadi harus dipasang saat deploy. Panjang kode
    **tidak** diubah (interop Morphe, lihat T-8).
-9. ~~**T-10**: `lock().unwrap()` di `backend.rs`.~~ Selesai, lalu diperluas ke `stream.rs`,
-   `transfer/mod.rs`, `audio.rs`, `sing/source.rs`, `images.rs` (133 tempat; 1.402 → 1.169 titik
-   panik). Lanjutan: 271 `lock().unwrap()` dan 124 `read()/write().unwrap()` di sisa file.
+9. ~~**T-10**: `lock().unwrap()` di `backend.rs`.~~ Selesai seluruhnya: 523 tempat di `src/`
+   (127 backend + 133 lima file + 396 sisanya), 1.402 → 845 titik panik, tidak ada lagi
+   `lock()`/`read()`/`write()` yang di-unwrap.
 10. ~~**T-9**: catatan di README.~~ Selesai.
 11. ~~`src/open.rs`: target yang dibuka dari luar aplikasi.~~ Selesai (T-12). `src/link.rs`
     ternyata hanya *parser*: hanya `http`/`https`, host dari daftar tetap, id divalidasi, dan
@@ -509,16 +526,16 @@ Yang tersisa, berurutan menurut nilai:
 | File | Perubahan |
 |------|-----------|
 | `src/`, `assets/`, `locales/`, `vendor/`, `server/`, `lyrics-server/`, `installer/`, `linux/`, `macos/`, `site/`, `docs/` | Import source 0.5.0 (`6e67f0a`). **Tidak** disertakan: `site/img` (44 MB) dan `docs/readme` (14 MB, screenshot) supaya repo tetap ringan; keduanya kosmetik dan tetap ada di upstream. `site/badge/` **tetap ada** karena dipakai `src/appicon.rs` dan sebuah test. |
-| `Cargo.toml` | `rquickjs` 0.14.0 → 0.15.0 (K-1). |
+| `Cargo.toml`, `Cargo.lock`, `installer/ytm-rs.iss` | `rquickjs` 0.14.0 → 0.15.0 (K-1); versi 0.5.0 → 0.5.2 untuk dua rilis fork. |
 | `Cargo.lock` | Tiga entri `rquickjs*` ke 0.15.0 dengan checksum resmi dari index crates.io; entri `directories` dipangkas (T-5). |
 | `src/paths.rs` | **Baru.** Data dir + folder musik per platform, pengganti `directories` (T-5), dengan test. |
 | `src/certpin.rs` | **Baru.** Pin sertifikat speaker Cast per alamat IP (T-1): `verdict`/`load`/`save`, hanya std, dengan 4 test. |
-| `src/backend.rs` | 127 `lock().unwrap()` → `unwrap_or_else(|e| e.into_inner())`: mutex yang poisoned tidak lagi menjatuhkan seluruh aplikasi (T-10). |
+| `src/backend.rs` dan 52 file lain | 523 `lock()`/`read()`/`write().unwrap()` → `unwrap_or_else(|e| e.into_inner())`: lock yang poisoned tidak lagi menjatuhkan seluruh aplikasi (T-10). |
 | `src/stream.rs`, `src/transfer/mod.rs`, `src/audio.rs`, `src/sing/source.rs`, `src/images.rs` | 133 `lock().unwrap()` dengan perbaikan yang sama (T-10 lanjutan). |
 | `src/open.rs` | `openable()`: target untuk `xdg-open` yang kosong atau berawalan `-` ditolak, dengan test (T-12). |
-| `README.md` | Catatan privasi: lirik lewat `lyrics.aerimusic.app` (dan cara mematikannya), serta room Jam bukan rahasia (T-9, T-8). |
+| `README.md` | Blok di bagian Installation: berkas apa saja yang diterbitkan fork ini, dan bahwa pembaruan datang dari repo ini. Catatan privasi: lirik lewat `lyrics.aerimusic.app` (dan cara mematikannya), serta room Jam bukan rahasia (T-9, T-8). |
 | `src/chromecast.rs` | `pin()` setelah handshake TLS: sertifikat speaker di-SHA-256 dan dibandingkan dengan yang dicatat; yang berbeda ditolak (T-1). `YTM_CAST_CERTS=off` untuk mematikan. |
-| `src/update.rs` | Rilis tanpa digest tidak diunduh dan tidak dipasang; dev hook `YTM_UPDATE_ALLOW_UNVERIFIED` (T-2). Isi arsip dibaca dulu dan setiap nama wajib lolos `safe_member()` sebelum `tar -xf`; perintah `tar` disatukan di `tar_command()` (T-2 lanjutan). Dua test baru. |
+| `src/update.rs` | Feed rilis menunjuk `Putra1996/YMusik`, jadi pembaruan otomatis tidak menimpa fork ini dengan upstream (T-13). Rilis tanpa digest tidak diunduh dan tidak dipasang; dev hook `YTM_UPDATE_ALLOW_UNVERIFIED` (T-2). Isi arsip dibaca dulu dan setiap nama wajib lolos `safe_member()` sebelum `tar -xf`; perintah `tar` disatukan di `tar_command()` (T-2 lanjutan). Dua test baru. |
 | `src/main.rs`, `src/vault.rs`, `src/downloads.rs`, `src/transfer/mod.rs`, `src/transfer/spotify.rs` | Memakai `paths::data_dir()` / `paths::audio_dir()` (T-5). |
 | `SECURITY.md` | Versi didukung 0.5.x, kanal pelaporan milik fork ini (T-6). |
 | `tools/advisories.py` | **Baru.** Pengecek advisory tanpa cargo/network ke crates.io, dengan daftar `IGNORED` beralasan. |
@@ -533,9 +550,9 @@ upstream. Fork ini hanya menambal satu dependency dan menambah perkakas audit.
 
 ## 9. Bukti build (GitHub Actions)
 
-Run terbaru: **`51118241779`** (tag `v0.5.0`, commit `fdaafb3`) — **success**, dan job
-**Attach to release** menerbitkan **https://github.com/Putra1996/YMusik/releases/tag/v0.5.0**.
-Run yang sama pada branch (tanpa rilis) `51118225752` juga hijau.
+Run terbaru: **`51134171020`** (tag `v0.5.2`, commit `bcaff1f`) — **success penuh**, job macOS
+dilewati (bukan dibatalkan) dan **Attach to release** menerbitkan
+**https://github.com/Putra1996/YMusik/releases/tag/v0.5.2**.
 
 | Job | Hasil | Isi |
 |-----|-------|-----|
@@ -544,8 +561,8 @@ Run yang sama pada branch (tanpa rilis) `51118225752` juga hijau.
 | Windows | ✅ | `aeri-portable-0.5.0-windows-x86_64.zip` (53,1 MB); ini yang mengompilasi `paths::data_dir`, `certpin` dan `tar_command()` versi Windows (`System32\tar.exe`) |
 | Jam relay (worker) | ✅ | **baru:** `cargo check --locked --target wasm32-unknown-unknown` untuk `server/` dan untuk `server/smoke/` — relay Jam sekarang ikut diperiksa setiap push |
 | RustSec advisories | ✅ | 0 vulnerability, 22 advisory diabaikan beralasan |
-| Attach to release | ✅ | rilis `v0.5.0` dengan keempat berkas di atas sebagai aset, jadi tautan unduhannya permanen (artifact Actions kedaluwarsa) |
-| macOS | ⏭️ dilewati/dibatalkan | runner macOS di repo ini dibatalkan sebelum mulai (bahkan saat tag), `continue-on-error`, dan tidak ada di `needs` rilis — jadi tidak pernah menahan job lain dan tidak menghasilkan berkas |
+| Attach to release | ✅ | rilis dengan keempat berkas di atas sebagai aset, jadi tautan unduhannya permanen (artifact Actions kedaluwarsa) |
+| macOS | ⏭️ dilewati | runner macOS di repo ini dibatalkan sebelum mulai; karena job yang *cancelled* membuat seluruh run merah (termasuk run tag yang menerbitkan rilis), job ini sekarang hanya jalan saat dipanggil manual (`workflow_dispatch`) |
 
 Riwayat run yang membentuk hasil ini:
 
@@ -560,18 +577,25 @@ Riwayat run yang membentuk hasil ini:
 | `51108179295` | `282990e` | ✅ | ujung branch sebelum putaran kedua (dokumen) |
 | `51113260959` | `e5b9ded` | ✅ | T-10 (127 mutex), T-12 (`openable`), `README` T-9, job **Jam relay (worker)** — 1.943 test + clippy di Linux dan Windows |
 | `51118225752` | `fdaafb3` | ✅ | T-10 lanjutan (133 mutex di stream/transfer/audio/sing/images), panik 1.275 → 1.169 |
-| `51118241779` | `fdaafb3` (tag `v0.5.0`) | ✅ | run rilis: sama dengan di atas + **Attach to release** → `releases/tag/v0.5.0` |
+| `51118241779` | `fdaafb3` (tag `v0.5.0`) | ✅ job, ⚠️ run | rilis `v0.5.0` terbit; run tercatat **failure** semata-mata karena job macOS `cancelled` — sebabnya diperbaiki di run berikutnya |
+| `51128939227` | `6170ba5` (tag `v0.5.1`) | ✅ job, ⚠️ run | rilis `v0.5.1` terbit; run merah karena alasan yang sama (macOS), sebelum `if:` job itu diubah |
+| `51129992702` | `bcaff1f` | ✅ | T-10 selesai (396 tempat), 845 titik panik — Linux, Windows, test, clippy, worker, advisory |
+| `51134171020` | `bcaff1f` (tag `v0.5.2`) | ✅ | run tag pertama yang hijau penuh (macOS dilewati, bukan dibatalkan) + **Attach to release** → `releases/tag/v0.5.2` |
 
 **Cara mendapatkan aplikasinya:** buka
-**https://github.com/Putra1996/YMusik/releases/tag/v0.5.0** — keempat berkas di tabel bisa diunduh
-langsung tanpa login:
+**https://github.com/Putra1996/YMusik/releases/latest** (sekarang `v0.5.2`) — keempat berkas di
+tabel bisa diunduh langsung tanpa login:
 
 | Berkas | Untuk |
 |---|---|
-| `aeri-0.5.0-linux-x86_64.tar.gz` | Linux (data di tempat biasa) |
-| `aeri-portable-0.5.0-linux-x86_64.tar.gz` | Linux portable (data di sebelah binary) |
-| `aeri_0.5.0_amd64.deb` | Debian/Ubuntu (`sudo apt install ./aeri_0.5.0_amd64.deb`) |
-| `aeri-portable-0.5.0-windows-x86_64.zip` | Windows portable |
+| `aeri-<versi>-linux-x86_64.tar.gz` | Linux (data di tempat biasa) |
+| `aeri-portable-<versi>-linux-x86_64.tar.gz` | Linux portable (data di sebelah binary) |
+| `aeri_<versi>_amd64.deb` | Debian/Ubuntu (`sudo apt install ./aeri_<versi>_amd64.deb`) |
+| `aeri-portable-<versi>-windows-x86_64.zip` | Windows portable (ekstrak, jalankan `ytm-rs.exe`) |
+
+Rilis yang ada: `v0.5.0` (audit), `v0.5.1` (updater menunjuk fork), `v0.5.2` (**dipakai** — T-10
+selesai). Mulai `v0.5.1`, aplikasi memperbarui dirinya dari repo ini, jadi pemasangan berikutnya
+tidak perlu unduh manual lagi.
 
 Alternatif tanpa rilis: repo → **Actions** → **Build** → run terbaru → **Artifacts** (perlu akun,
 dan kedaluwarsa). Push tag `v*` berikutnya akan menerbitkan rilis baru dengan cara yang sama.
