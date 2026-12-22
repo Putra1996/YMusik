@@ -220,6 +220,27 @@ $ python3 tools/advisories.py Cargo.lock /tmp/advisory-db
 - Workflow YAML di `.github/workflows/` di-parse (`yaml.safe_load`) dan lolos.
 - `Cargo.lock` tetap TOML valid, 815 paket, setelah perubahan versi.
 
+### 5.1 Bagian yang sudah diaudit dan tidak ditemukan masalah
+
+Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
+
+- **Nama file unduhan** (`src/downloads.rs:1785` `file_stem`, `:1860` `safe_name`): karakter
+  `<>:"/\|?*` dan karakter kontrol diganti `_`, spasi/titik di ujung dibuang, batas 150 karakter
+  dan 200 byte, nama perangkat Windows (`CON`, `NUL`, `COM1`… termasuk `com¹`) di-escape, dan nama
+  kosong jatuh ke id video. Ada test-nya (`file_names_are_safe_on_windows`,
+  `folder_names_are_safe_on_windows`). Path traversal lewat judul lagu tidak mungkin di sini.
+- **Penyimpanan kredensial** (`src/vault.rs`): OS credential store (Credential Manager / Keychain /
+  Secret Service) dengan pemecahan 2.560 byte per entri, fallback ke file dengan mode `0o600`,
+  kunci per data-dir supaya profil `YTM_DATA_DIR` tidak bercampur dengan login asli, dan mutex
+  supaya tulis/hapus dari beberapa thread tidak saling menimpa.
+- **Verifikasi unduhan updater** (`src/update.rs:774-806`): ukuran dicek, ditulis ke `.part` lalu
+  di-rename, SHA-256 dibandingkan dengan `digest` dari API, file lama dibersihkan.
+- **Token GitHub di updater** (`src/update.rs:1085-1112`): hanya dikirim ke `https://api.github.com/`,
+  tidak pernah ke URL unduhan atau feed lain; penghitungan rate limit membaca header, bukan menebak.
+- **Deeplink jam** (`src/deeplink.rs`): hanya host yang ada di daftar (`aerimusic.app/jam`,
+  `grapedjuice.github.io/ytm-rs/jam`), dan ada test untuk skema yang menyerupai
+  (`aerimusic.app.evil.example`).
+
 ---
 
 ## 6. Cakupan audit (jujur)
@@ -273,10 +294,30 @@ $ python3 tools/advisories.py Cargo.lock /tmp/advisory-db
 | `Cargo.lock` | Tiga entri `rquickjs*` ke 0.15.0 dengan checksum resmi dari index crates.io. |
 | `SECURITY.md` | Versi didukung 0.5.x, kanal pelaporan milik fork ini (T-6). |
 | `tools/advisories.py` | **Baru.** Pengecek advisory tanpa cargo/network ke crates.io, dengan daftar `IGNORED` beralasan. |
-| `.github/workflows/build.yml` | **Baru.** Test + clippy + build Linux/Windows/macOS, artifact, dan rilis otomatis saat tag `v*`. |
+| `.github/workflows/build.yml` | **Baru.** Test + clippy + cek advisory + build Linux/Windows (macOS tidak memblokir), artifact, dan rilis otomatis saat tag `v*`. |
 | `.github/workflows/advisories.yml` | Ditulis ulang memakai `tools/advisories.py` (harian + saat dependency berubah). |
 | `.github/workflows/release.yml`, `pages.yml`, `tests.yml`, `pr-labels.yml` | Dihapus. `release.yml` upstream membuat rilis nightly harian dan butuh secret `LASTFM_*`; `pages.yml` men-deploy website yang gambarnya tidak ikut; `tests.yml` digantikan `build.yml`; `pr-labels.yml` memakai `pull_request_target` dengan izin tulis yang tidak diperlukan di fork ini. |
 | `AUDIT.md` | **Baru.** Dokumen ini. |
 
 Kredit: seluruh kode adalah karya [grapedjuice](https://github.com/grapedjuice/ytm-rs) dan kontributor
 upstream. Fork ini hanya menambal satu dependency dan menambah perkakas audit.
+
+## 9. Bukti build (GitHub Actions), run `51084024020`
+
+Build dijalankan pada commit `09f0684` (branch `arena/2f74a4f4-ymusik`) dan **berhasil** — ini juga
+konfirmasi bahwa bump `rquickjs` 0.15.0 tidak merusak apa pun, karena test dan clippy ikut jalan.
+
+| Job | Hasil | Isi artifact |
+|-----|-------|--------------|
+| Test and clippy | ✅ sukses | `cargo test --locked`, `cargo clippy --locked --all-targets -- -D warnings` |
+| Linux | ✅ sukses | 73,4 MB: `aeri-0.5.0-linux-x86_64.tar.gz`, `aeri-portable-0.5.0-linux-x86_64.tar.gz`, `aeri_0.5.0_amd64.deb` |
+| Windows | ✅ sukses | 22,6 MB: `aeri-portable-0.5.0-windows-x86_64.zip` |
+| macOS | ⚠️ dibatalkan sebelum mulai (tidak ada step yang jalan) | — |
+| Attach to release | – dilewati (bukan push tag) | — |
+
+Cara mengambil hasil build: repo → **Actions** → **Build** → run terbaru → **Artifacts**.
+
+Catatan: job macOS dibatalkan oleh GitHub sebelum runner-nya dipakai (bukan karena kode), jadi
+sekarang ditandai `continue-on-error` supaya tidak menggagalkan seluruh run; build macOS tetap
+dicoba setiap kali. Kalau runner macOS terus dibatalkan, paket macOS bisa dibuat manual dari mesin
+Mac dengan `cargo build --release --target aarch64-apple-darwin` lalu `sh macos/bundle.sh`.

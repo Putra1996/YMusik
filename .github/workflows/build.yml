@@ -53,6 +53,20 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo clippy --locked --all-targets -- -D warnings
 
+  advisories:
+    name: RustSec advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Advisory database
+        run: git clone --depth 1 https://github.com/rustsec/advisory-db "$RUNNER_TEMP/advisory-db"
+
+      # Hasil yang sama dengan yang dijalankan saat audit; daftar advisory yang
+      # diabaikan beserta alasannya ada di tools/advisories.py.
+      - name: Check Cargo.lock
+        run: python3 tools/advisories.py Cargo.lock "$RUNNER_TEMP/advisory-db"
+
   linux:
     name: Linux
     runs-on: ubuntu-22.04
@@ -123,9 +137,12 @@ jobs:
           path: out/aeri-portable-*-windows-x86_64.zip
           if-no-files-found: error
 
+  # Runner macOS kadang dibatalkan sebelum sempat mulai (steps kosong, conclusion
+  # cancelled). Build-nya tetap dicoba, tapi tidak menggagalkan seluruh run.
   macos:
     name: macOS (Apple silicon)
     runs-on: macos-latest
+    continue-on-error: true
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
