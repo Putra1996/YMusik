@@ -68,6 +68,29 @@ jobs:
           fi
           exit "$status"
 
+  worker:
+    name: Jam relay (worker)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server -> target, server/smoke -> target
+
+      # Relay-nya tidak ikut build aplikasi, jadi sebelumnya tidak ada yang memeriksa
+      # apakah `server/` masih bisa dikompilasi. Ini yang memeriksa.
+      - name: Check the worker
+        run: cargo check --locked --manifest-path server/Cargo.toml --target wasm32-unknown-unknown
+
+      # Uji asap end-to-end-nya (butuh `wrangler dev` yang berjalan, jadi hanya kompilasi).
+      - name: Check the smoke test
+        run: cargo check --locked --manifest-path server/smoke/Cargo.toml
+
   advisories:
     name: RustSec advisories
     runs-on: ubuntu-latest

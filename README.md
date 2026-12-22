@@ -282,6 +282,14 @@ The relay in `server/` is a separate Cloudflare Worker, also in Rust ([workers-r
 - The first song after launch can take about 5 seconds to start while the app prepares YouTube's player. After that, songs start instantly.
 - Premium-only and age-restricted songs play through your signed-in account. With YouTube Premium they play natively; without it, age-restricted songs fall back to `yt-dlp`, which uses Node.js. If Node.js isn't installed, Aeri downloads it once (about 35 MB) the first time it's needed.
 - No audio goes through the Listen together relay. It only passes along what's playing and where; every listener streams the song from YouTube Music themselves.
+- **Lyrics go through a third-party server.** Better Lyrics' own sources are asked through
+  `lyrics.aerimusic.app` (maintained by Aeri's upstream), which receives the song's title, artist,
+  album, duration and YouTube id, and answers with the lyrics. Set `YTM_LYRICS_SERVER=off` to turn
+  that off, or `YTM_LYRICS_SERVER=https://your-server/` to point it at your own copy. YouTube
+  Music's own lyrics and LRCLib are asked by the app directly either way.
+- **Room codes are short on purpose**, so they can be read out loud (no 0/O or 1/I), which also
+  means a room isn't secret: anyone who guesses or is given the code can join it. Don't play
+  anything in a public room you wouldn't want a stranger to see the title of.
 - Themes are native translations of CSS themes, so some details differ from the originals. Fonts that can't be redistributed (SF Pro, Spotify's) are replaced with the closest open fonts.
 - Aeri is an unofficial client. Changes to YouTube Music or third-party services can affect playback, sign-in or lyrics.
 

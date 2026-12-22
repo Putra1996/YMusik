@@ -59,10 +59,21 @@ fn command(target: &OsStr, original: Option<&Original>) -> Command {
     cmd
 }
 
+/// Whether `target` is something to hand the desktop's opener. `xdg-open` takes no `--`, so a
+/// target that looks like an option would be read as one: a link whose text is `--help`, or
+/// whatever a page puts in an `OpenUrl`, must not become an argument to the opener.
+fn openable(target: &OsStr) -> bool {
+    let Some(s) = target.to_str() else { return false };
+    !s.is_empty() && !s.starts_with('-')
+}
+
 /// Open a link or a path with the desktop's opener.
 #[cfg(all(unix, not(target_os = "macos")))]
 pub fn url(target: impl AsRef<OsStr>) -> std::io::Result<()> {
     use std::process::Stdio;
+    if !openable(target.as_ref()) {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not something to open"));
+    }
     let original = Original::from_env(|k| std::env::var_os(k));
     let mut child = command(target.as_ref(), original.as_ref()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
     // So it doesn't stay a zombie.
@@ -157,6 +168,17 @@ mod tests {
         assert!(env.contains(&pair("GDK_BACKEND", Some("wayland,x11"))));
         assert!(env.contains(&pair("XDG_SESSION_TYPE", None)));
         assert!(env.contains(&pair("WAYLAND_DISPLAY", Some("wayland-1"))));
+    }
+
+    #[test]
+    fn an_option_is_not_handed_to_the_opener() {
+        assert!(openable(OsStr::new("https://example.com/a?b=1")));
+        assert!(openable(OsStr::new("aeri://jam/ABC234")));
+        assert!(openable(OsStr::new("/home/u/Music/Aeri")));
+        assert!(!openable(OsStr::new("-")));
+        assert!(!openable(OsStr::new("--help")));
+        assert!(!openable(OsStr::new("-n")));
+        assert!(!openable(OsStr::new("")));
     }
 
     #[test]

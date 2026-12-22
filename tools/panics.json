@@ -27,7 +27,7 @@
   "expect": 21,
   "panic": 9,
   "unreachable": 1,
-  "unwrap": 358
+  "unwrap": 231
  },
  "src/cache.rs": {
   "unwrap": 8
