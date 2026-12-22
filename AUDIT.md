@@ -328,22 +328,27 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
 Kredit: seluruh kode adalah karya [grapedjuice](https://github.com/grapedjuice/ytm-rs) dan kontributor
 upstream. Fork ini hanya menambal satu dependency dan menambah perkakas audit.
 
-## 9. Bukti build (GitHub Actions), run `51084024020`
+## 9. Bukti build (GitHub Actions)
 
-Build dijalankan pada commit `09f0684` (branch `arena/2f74a4f4-ymusik`) dan **berhasil** — ini juga
-konfirmasi bahwa bump `rquickjs` 0.15.0 tidak merusak apa pun, karena test dan clippy ikut jalan.
+Run terbaru: **`51099167537`** (commit `f514c29`).
 
-| Job | Hasil | Isi artifact |
-|-----|-------|--------------|
-| Test and clippy | ✅ sukses | `cargo test --locked`, `cargo clippy --locked --all-targets -- -D warnings` |
-| Linux | ✅ sukses | 73,4 MB: `aeri-0.5.0-linux-x86_64.tar.gz`, `aeri-portable-0.5.0-linux-x86_64.tar.gz`, `aeri_0.5.0_amd64.deb` |
-| Windows | ✅ sukses | 22,6 MB: `aeri-portable-0.5.0-windows-x86_64.zip` |
-| macOS | ⚠️ dibatalkan sebelum mulai (tidak ada step yang jalan) | — |
-| Attach to release | – dilewati (bukan push tag) | — |
+| Job | Hasil | Isi |
+|-----|-------|-----|
+| Test and clippy | ✅ | `cargo test --locked` — termasuk test baru `paths` dan `verification` — lalu `cargo clippy --locked --all-targets -- -D warnings` |
+| Linux | ✅ | 73 MB: `aeri-0.5.0-linux-x86_64.tar.gz`, portable, `aeri_0.5.0_amd64.deb` |
+| Windows | ✅ | 23 MB: `aeri-portable-0.5.0-windows-x86_64.zip`; ini yang mengompilasi jalur Windows `src/paths.rs` |
+| RustSec advisories | ✅ | 0 vulnerability, 22 advisory diabaikan beralasan |
+| macOS | ⏳ | runner macOS nyaris tidak pernah tersedia untuk repo ini (run sebelumnya "dibatalkan sebelum mulai"); job-nya `continue-on-error`, jadi tidak menahan run |
 
-Cara mengambil hasil build: repo → **Actions** → **Build** → run terbaru → **Artifacts**.
+Run sebelumnya **`51084024020`** (commit `09f0684`) membuktikan bump `rquickjs` 0.15.0 build dan
+test-nya hijau di Linux dan Windows, sebelum perubahan T-2/T-5.
 
-Catatan: job macOS dibatalkan oleh GitHub sebelum runner-nya dipakai (bukan karena kode), jadi
-sekarang ditandai `continue-on-error` supaya tidak menggagalkan seluruh run; build macOS tetap
-dicoba setiap kali. Kalau runner macOS terus dibatalkan, paket macOS bisa dibuat manual dari mesin
+Cara mengambil hasil build: repo → **Actions** → **Build** → run terbaru → **Artifacts**. Push tag
+`v*` melampirkan file yang sama ke GitHub Release.
+
+Catatan untuk job macOS: kalau runner-nya terus dibatalkan, paket macOS bisa dibuat manual di mesin
 Mac dengan `cargo build --release --target aarch64-apple-darwin` lalu `sh macos/bundle.sh`.
+
+Catatan lain: log job CI ada di `blob.core.windows.net`, yang tidak bisa diakses dari sandbox ini.
+Karena itu langkah Clippy di `build.yml` mengubah hasilnya menjadi anotasi check-run (terbaca lewat
+`api.github.com`) sebelum menggagalkan job.
