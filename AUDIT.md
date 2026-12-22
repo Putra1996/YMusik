@@ -379,6 +379,15 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
   per socket; ruang kosong dihapus lewat alarm setelah 5 menit; `send` yang gagal diabaikan
   sehingga socket yang sedang menutup tidak menggagalkan broadcast. **Tidak ada** cara mengirim
   perintah sebagai non-host, dan lampiran socket tidak bisa dipalsukan klien.
+- **Argumen proses eksternal** (seluruh `Command::new` di `src/`, 24 titik): tidak ada satu pun
+  yang lewat shell — tidak ada `sh -c` atau `cmd /C` dengan teks yang disisipi; semuanya
+  `Command::new(biner).arg(...)`, jadi tidak ada yang bisa di-inject lewat argumen. yt-dlp
+  (`src/ytdlp.rs:960`) dijalankan dengan `current_dir(data_dir)` supaya `yt-dlp.conf` dari folder
+  lain tidak terbaca (file konfigurasi yt-dlp bisa menjalankan perintah), dengan `--no-playlist`,
+  `--js-runtimes node` eksplisit, cookie jar di data dir, dan URL dirakit dari video id
+  (`jam::is_video_id`), bukan dari teks bebas. Satu-satunya `raw_arg` adalah
+  `explorer /select,"<path>"` (`src/downloads.rs:632`) dengan path dari folder unduhan aplikasi
+  sendiri yang namanya sudah disanitasi (tidak mungkin memuat `"`).
 - **Rute lirik** (`src/lyrics.rs`): base URL hanya dari konfigurasi (`YTM_LYRICS_SERVER`), `off`
   benar-benar mematikan, `YTM_LYRICS_DIRECT` hanya memilih fallback; respons proxy diperiksa status
   dan `x-cache` sebelum dipakai, dan kegagalan proxy memakai backoff (5 menit dengan fallback
@@ -431,8 +440,9 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
 5. ~~Arsip update: tolak member `..`/absolut/UNC di `unzip_exe`.~~ Selesai, dengan test.
 6. ~~Audit bertahap §6: relay Jam, rute lirik, sanitasi nama file, argumen proses eksternal,
    validasi URL deeplink.~~ Relay Jam dan rute lirik selesai dibaca penuh (§5.1, T-8/T-9/T-11).
-   Nama file unduhan sudah benar sejak awal (§5.1). Yang **masih** terbuka: `src/link.rs`,
-   `src/open.rs`, `src/translate.rs`, dan pembacaan baris-per-baris `backend.rs`/`ytm.rs`.
+   Nama file unduhan sudah benar sejak awal, dan seluruh pemanggilan proses eksternal bersih dari
+   shell (§5.1). Yang **masih** terbuka: `src/link.rs`, `src/open.rs`, `src/translate.rs`, dan
+   pembacaan baris-per-baris `backend.rs`/`ytm.rs`.
 7. ~~Kebijakan panic.~~ `clippy::unwrap_used`/`expect_used` tidak bisa dipakai (lihat R-1); diganti
    ratchet `tools/panics.py` + `tools/panics.json` yang jalan sebagai langkah pertama job
    "Test and clippy", jadi titik panik baru memerahkan PR tanpa menunggu review.
