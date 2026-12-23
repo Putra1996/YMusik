@@ -604,6 +604,18 @@ tabel bisa diunduh langsung tanpa login:
 | `aeri-portable-<versi>-linux-x86_64.tar.gz` | Linux portable (data di sebelah binary) |
 | `aeri_<versi>_amd64.deb` | Debian/Ubuntu (`sudo apt install ./aeri_<versi>_amd64.deb`) |
 | `aeri-portable-<versi>-windows-x86_64.zip` | Windows portable (ekstrak, jalankan `ytm-rs.exe`) |
+| `aeri-setup-<versi>.exe` | Windows: pemasang (Start menu, uninstaller, tautan `aeri://`) — nama yang dicari pembaruan otomatis di salinan terpasang |
+
+Dua run pertama `v0.5.4` gagal di langkah pemasang, dan sebabnya nyata:
+
+1. Langkah pertama hanya mencari `C:\Program Files (x86)\Inno Setup 6\ISCC.exe`, padahal
+   chocolatey memasang shim `iscc` di PATH. Sekarang ketiganya dicoba, dan kalau tidak ada, isi
+   `Program Files` dicetak sebagai anotasi.
+2. Percobaan berikutnya gagal dengan **"You may not specify more than one script filename"**:
+   Git Bash mengubah argumen yang berawalan `/` menjadi jalur Windows, jadi `/DAppVersion=0.5.4`
+   sampai ke ISCC sebagai nama skrip kedua. Diperbaiki dengan `MSYS_NO_PATHCONV=1` dan
+   `MSYS2_ARG_CONV_EXCL='*'` pada langkah itu; seluruh keluaran ISCC kini dijadikan anotasi
+   `::error title=iscc::` supaya kegagalan berikutnya terbaca tanpa membuka log job.
 
 Rilis yang ada: `v0.5.0` (audit), `v0.5.1` (updater menunjuk fork), `v0.5.2` (T-10 selesai),
 `v0.5.3` (antarmuka Indonesia lengkap), `v0.5.4` (**dipakai** — pemasang Windows). Mulai `v0.5.1`, aplikasi memperbarui dirinya
