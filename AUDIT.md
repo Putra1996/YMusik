@@ -667,6 +667,7 @@ Riwayat run yang membentuk hasil ini:
 | `51134171020` | `bcaff1f` (tag `v0.5.2`) | ✅ | run tag pertama yang hijau penuh (macOS dilewati, bukan dibatalkan) + **Attach to release** → `releases/tag/v0.5.2` |
 | `51203956303` | `0da17d7` (tag `v0.5.3`) | ✅ | terjemahan Indonesia lengkap (353 pesan) + rilis `v0.5.3`; test i18n lulus di Linux dan Windows |
 | `51215182881` | `fb9c198` (tag `v0.5.4`) | ✅ | pemasang Windows (`aeri-setup-0.5.4.exe`) ikut terbangun dan terbit; dua run sebelumnya gagal di langkah itu dan sebabnya tertulis di bawah |
+| `51301886497` | `f923bdc` (branch, hanya dokumentasi) | ✅ | setelah §0, §5.2 dan tautan README diubah — membuktikan tulisan baru tidak menyentuh build; job Windows ikut hijau |
 
 **Cara mendapatkan aplikasinya:** buka
 **https://github.com/Putra1996/YMusik/releases/latest** (sekarang `v0.5.3`) — keempat berkas di
