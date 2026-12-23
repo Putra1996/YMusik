@@ -757,3 +757,33 @@ nama file yang melanggar.
 
 Yang **tidak** dibuktikan CI: casting ke speaker Cast sungguhan (tidak ada perangkat), dan
 `src/sing/`, `src/recognize/` yang butuh model ONNX saat runtime.
+
+---
+
+## 10. Biaya relay dan platform lain
+
+Dua pertanyaan yang dijawab dengan angka, bukan janji, selengkapnya di **[PLATFORMS.md](PLATFORMS.md)**.
+
+**Daya tahan di Cloudflare gratis.** Batasnya 100.000 permintaan/hari untuk Workers dan 100.000/hari
+untuk Durable Objects, reset 00:00 UTC (07:00 WIB); lewat batas → `error 1027` dan room tidak bisa
+digabung sampai reset. Dari kodenya: satu koneksi = 1 permintaan, tiap pesan yang masuk ke room
+= 1 permintaan, dan host hanya mengirim **tick 4×/menit** (`TICK_EVERY` 15 detik, `src/ui/jam.rs`),
+sementara tamu tidak mengirim apa pun secara berkala. Jadi satu room yang menyala 24 jam ≈ 5.800
+permintaan ≈ 6% kuota harian; ~17 room nonstop baru menyentuh batas. Durasi hampir nol karena room
+memakai WebSocket Hibernation dan ping/pong dijawab runtime. Untuk pemakaian pribadi: awet. Untuk
+pemakaian besar: paket US$5/bulan, atau pindahkan relay ke VPS.
+
+**Android dan web.**
+- Percobaan nyata: job **Android spike** (`.github/workflows/android-spike.yml`, hanya manual)
+  mengompilasi untuk `aarch64-linux-android` dengan NDK r26d. Run `51324063449` **gagal di
+  `openssl-sys`** — penghalang pertama, dan yang paling mudah dibereskan dengan pindah ke `rustls`.
+- Penghalang yang lebih besar: `wry` (login), `keyring` (sesi), `yt-dlp` (unduhan — Android melarang
+  menjalankan biner unduhan), dan yang paling menentukan: **Foreground Service + MediaSession**,
+  karena tanpa itu Android membekukan proses saat layar mati dan musik berhenti. Itu fitur yang
+  belum ada sama sekali di repo, dan tidak bisa dibuktikan tanpa perangkat.
+- Versi web bisa dipakai untuk *mengendalikan* sesi Jam, tetapi tidak untuk memutar audio YouTube:
+  memisahkan audio dari video pada halaman pihak ketiga melanggar ketentuan YouTube, dan browser
+  tidak menjamin audio tetap jalan saat layar mati.
+
+Tidak ada perubahan kode yang diklaim "Android siap" di sini: yang ada adalah satu job spike yang
+jujur menyebut apa yang gagal, dan rencana bertahap di PLATFORMS.md.

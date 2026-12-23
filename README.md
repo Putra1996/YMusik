@@ -32,6 +32,7 @@
 > **Fork `Putra1996/YMusik`.** Source Aeri 0.5.0 dari
 > [grapedjuice/ytm-rs](https://github.com/grapedjuice/ytm-rs) @ `6e67f0a`, dengan satu perbaikan
 > keamanan (`rquickjs` 0.14 → 0.15, RUSTSEC-2026-0709) dan perkakas audit/build tambahan.
+> Rencana Android/web dan biaya relay: **[PLATFORMS.md](PLATFORMS.md)**.
 > Baca **[AUDIT.md](AUDIT.md)** untuk hasil audit lengkap, temuan yang masih terbuka, dan cara
 > melakukan build di sini. Kode aslinya tetap milik penulis upstream; fork ini GPL-3.0-only.
 >
