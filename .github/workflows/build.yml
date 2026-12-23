@@ -49,8 +49,19 @@ jobs:
       - name: Panic policy
         run: python3 tools/panics.py
 
+      # Log job tidak terbaca dari luar, jadi galatnya (termasuk lockfile yang tidak cocok)
+      # juga dikirim sebagai anotasi.
       - name: Test
-        run: cargo test --locked
+        shell: bash
+        run: |
+          set +e
+          cargo test --locked > test.log 2>&1
+          status=$?
+          tail -40 test.log
+          if [ "$status" -ne 0 ]; then
+            grep -E '^(error|failures:)' -A3 test.log | head -8 | while IFS= read -r line; do echo "::error title=test::$line"; done
+          fi
+          exit "$status"
 
       # Juga saat test gagal, supaya satu run menunjukkan keduanya.
       - name: Clippy
