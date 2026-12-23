@@ -1,7 +1,7 @@
 # Spike, bukan rilis: mencoba mengompilasi aplikasi untuk Android dan melaporkan apa yang
 # gagal. Hanya jalan saat dipanggil manual (`gh workflow run android-spike`), jadi tidak
 # pernah memerahkan push biasa. Hasilnya dicatat di PLATFORMS.md.
-# (Mengubah berkas ini sengaja memicunya lagi.)
+# (Mengubah berkas ini sengaja memicunya lagi: lihat PLATFORMS.md.)
 name: Android spike
 
 on:
