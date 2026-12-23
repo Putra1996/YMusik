@@ -20,6 +20,10 @@ jam-you-joined = You're in the jam
 jam-copy-code = Copy code
 jam-code-copied = Code copied
 jam-code-length = Codes are 6 letters and numbers
+# The relay said 429: either its own join limit or Cloudflare's daily limit for it.
+jam-server-busy = The jam server is busy right now. Try again in a minute.
+# The relay answered 400 or 426 for the address we asked for.
+jam-refused-code = That jam code was refused. Check the code and try again.
 jam-allow-add = Guests can add songs
 jam-allow-add-desc = Songs they play go into the queue, right after the current one.
 jam-allow-play-now = Guests' songs play right away

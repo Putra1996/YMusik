@@ -20,6 +20,10 @@ jam-you-joined = Anda sudah berada dalam sesi Jam
 jam-copy-code = Salin kode
 jam-code-copied = Kode disalin
 jam-code-length = Kode terdiri dari 6 huruf dan angka
+# Relay menjawab 429: batas join miliknya, atau batas harian Cloudflare untuk relay itu.
+jam-server-busy = Peladen Jam sedang sibuk. Coba lagi sebentar lagi.
+# Relay menjawab 400 atau 426 untuk alamat yang kita tuju.
+jam-refused-code = Kode Jam itu ditolak. Periksa kodenya lalu coba lagi.
 jam-allow-add = Tamu bisa menambah lagu
 jam-allow-add-desc = Lagu yang mereka putar masuk ke antrean, tepat setelah lagu yang sedang diputar.
 jam-allow-control = Tamu bisa mengatur pemutaran

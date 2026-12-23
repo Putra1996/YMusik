@@ -18,7 +18,7 @@ use crossbeam_channel::{Receiver, Sender, unbounded};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
 use crate::model::Track;
 
@@ -371,6 +371,26 @@ fn yes() -> bool {
     true
 }
 
+/// A handshake the server answered with a status instead of a room: nothing to retry,
+/// and the two cases a user can actually hit say so instead of looking like a network
+/// drop. `None` means "treat it as a drop and try again".
+fn refused(e: &anyhow::Error) -> Option<End> {
+    let status = match e.downcast_ref::<WsError>() {
+        Some(WsError::Http(resp)) => resp.status().as_u16(),
+        _ => return None,
+    };
+    match status {
+        // The relay's own join limit, and Cloudflare's daily request limit for the
+        // Worker (error 1027 in their dashboard) both answer 429. Retrying six times
+        // over forty seconds will not help either way.
+        429 => Some(End::Refused(crate::tr!("jam-server-busy").to_owned())),
+        // The relay answers 400 for a request it won't upgrade and 426 for anything
+        // that isn't a websocket one; from here, both mean the address is wrong.
+        400 | 426 => Some(End::Refused(crate::tr!("jam-refused-code").to_owned())),
+        _ => None,
+    }
+}
+
 /// Why a connection ended.
 enum End {
     /// Left, or the room ended: nothing to show or retry.
@@ -457,7 +477,7 @@ impl Conn {
         };
         let ws = match tokio::time::timeout(Duration::from_secs(10), connect).await {
             Ok(Ok((ws, _))) => ws,
-            Ok(Err(e)) => return End::Dropped(e.to_string()),
+            Ok(Err(e)) => return refused(&e).unwrap_or_else(|| End::Dropped(e.to_string())),
             Err(_) => return End::Dropped("timed out".into()),
         };
         let (mut tx, mut rx) = ws.split();
@@ -581,6 +601,32 @@ impl Conn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn http_error(status: u16) -> anyhow::Error {
+        use tokio_tungstenite::tungstenite::http::Response;
+        let resp = Response::builder().status(status).body(None).unwrap();
+        anyhow::Error::from(WsError::Http(Box::new(resp)))
+    }
+
+    #[test]
+    fn a_busy_relay_is_explained_and_not_retried() {
+        // Both this relay's join limit and Cloudflare's daily limit (error 1027) are 429.
+        match refused(&http_error(429)) {
+            Some(End::Refused(msg)) => assert_eq!(msg, crate::tr!("jam-server-busy")),
+            _ => panic!("429 should be a refusal, not a drop"),
+        }
+    }
+
+    #[test]
+    fn a_wrong_address_is_refused_but_a_server_error_is_retried() {
+        assert!(matches!(refused(&http_error(400)), Some(End::Refused(_))));
+        assert!(matches!(refused(&http_error(426)), Some(End::Refused(_))));
+        // 5xx and anything unexpected: keep retrying, the room may come back.
+        assert!(refused(&http_error(503)).is_none());
+        assert!(refused(&http_error(404)).is_none());
+        // Errors that aren't HTTP at all are drops too.
+        assert!(refused(&anyhow::anyhow!("tls handshake failed")).is_none());
+    }
 
     #[test]
     fn codes() {
