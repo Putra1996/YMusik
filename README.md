@@ -146,11 +146,11 @@ Community themes live on [themes.aerimusic.app](https://themes.aerimusic.app), w
 > | `aeri_<version>_amd64.deb` | Debian/Ubuntu: `sudo apt install ./aeri_<version>_amd64.deb` |
 > | `aeri-<version>-linux-x86_64.tar.gz` | Linux, data in the usual folders |
 > | `aeri-portable-<version>-linux-x86_64.tar.gz` | Linux portable, data next to the binary |
-> | `aeri-portable-<version>-windows-x86_64.zip` | Windows portable |
+> | `aeri-portable-<version>-windows-x86_64.zip` | Windows portable: unzip and run `ytm-rs.exe` |
+| `aeri-setup-<version>.exe` | Windows installer: Start menu shortcut, uninstaller, `aeri://` links |
 >
-> The Windows installer (`aeri-setup-*.exe`), AppImage, RPM, pacman and macOS builds are not built
-> here — use the portable `.zip` on Windows, and the instructions further down to build the rest
-> from source. Nothing is code-signed, so SmartScreen and Gatekeeper will warn.
+> The AppImage, RPM, pacman and macOS builds are not built here — see the instructions further down
+> to build those from source. Nothing is code-signed, so SmartScreen and Gatekeeper will warn.
 
 Downloads for every platform are on the [latest release](https://github.com/grapedjuice/ytm-rs/releases/latest). Once installed, Aeri keeps itself up to date; you can turn this off, or switch to nightly builds, in **Settings › About › Updates**.
 

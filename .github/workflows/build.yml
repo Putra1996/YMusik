@@ -175,6 +175,25 @@ jobs:
           path: out/aeri-portable-*-windows-x86_64.zip
           if-no-files-found: error
 
+      # Pemasangnya: tanpa ini, salinan Windows hanya bisa dipakai sebagai versi portable, dan
+      # pembaruan otomatis di salinan yang dipasang (`aeri-setup-<versi>.exe`, yang dicari
+      # `asset_name` untuk Kind::Installed) tidak pernah ada di rilis fork ini.
+      - name: Install Inno Setup
+        run: choco install -y innosetup --no-progress
+
+      - name: Build the installer
+        shell: bash
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "/DAppVersion=$version" installer/ytm-rs.iss
+          ls -l installer/Output
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup
+          path: installer/Output/aeri-setup-*.exe
+          if-no-files-found: error
+
   # Runner macOS di repo ini nyaris tidak pernah tersedia: job-nya dibatalkan sebelum
   # sempat mulai, dan job yang cancelled membuat seluruh run merah — termasuk run tag yang
   # menerbitkan rilis. Karena itu job ini hanya jalan saat dipanggil manual.
