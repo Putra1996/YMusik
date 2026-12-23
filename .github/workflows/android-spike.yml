@@ -1,0 +1,45 @@
+# Spike, bukan rilis: mencoba mengompilasi aplikasi untuk Android dan melaporkan apa yang
+# gagal. Hanya jalan saat dipanggil manual (`gh workflow run android-spike`), jadi tidak
+# pernah memerahkan push biasa. Hasilnya dicatat di PLATFORMS.md.
+name: Android spike
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r26d
+          add-to-path: false
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo check for Android
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set +e
+          ndk="${{ steps.ndk.outputs.ndk-path }}"
+          tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$tool/aarch64-linux-android24-clang"
+          export CC_aarch64_linux_android="$tool/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$tool/llvm-ar"
+          export CXX_aarch64_linux_android="$tool/aarch64-linux-android24-clang++"
+          out=$(cargo check --locked --target aarch64-linux-android 2>&1)
+          status=$?
+          printf '%s\n' "$out" | tail -60
+          printf '%s\n' "$out" | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' \
+            | grep -E '^(error(\[[A-Z0-9]+\])?:|  --> )' -A2 | head -10 \
+            | while IFS= read -r line; do echo "::error title=android::${line}"; done
+          exit "$status"
