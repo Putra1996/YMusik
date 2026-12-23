@@ -93,7 +93,8 @@ jobs:
           status=$?
           echo "$out"
           if [ "$status" -ne 0 ]; then
-            echo "$out" | grep -E '^(error|warning: unused)' -A6 | tail -40 | while IFS= read -r line; do echo "::error title=worker::$line"; done
+            # Anotasi: galat kompilasi harus terbaca dari API, log job tidak bisa.
+            printf '%s\n' "$out" | tail -25 | while IFS= read -r line; do echo "::error title=worker::${line}"; done
           fi
           exit "$status"
 
