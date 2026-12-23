@@ -41,7 +41,6 @@ souvlaki = "0.8.3"
 tao = "0.37.1"
 tokio = { version = "1.53.2", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 wry = "0.57.0"
-rfd = "0.17.2"
 url = "2.5.8"
 # The opt-in renderer: Vulkan, Metal on macOS (renderer.rs).
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal"] }
@@ -144,6 +143,13 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 # The tray icon on Windows and macOS. Android has no tray (src/tray_android.rs), and
 # tray-icon's menu crate (muda) has no Android platform at all.
 tray-icon = "0.26.1"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+# The native file pickers and the startup message box (src/dialog.rs). rfd on Android
+# compiles its `impl FileDialog` against async dialog traits its platform module never
+# implements, so the crate itself does not build there; src/dialog.rs answers "nothing
+# picked" instead. Not a supported platform yet: see PLATFORMS.md.
+rfd = "0.17.2"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 # Recognize song: recording what plays (capture.rs). The version rodio plays through, so
