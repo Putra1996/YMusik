@@ -6,17 +6,17 @@
   <p>Aeri used to be called ytm-rs. This repository, the command and some file names still use that name.</p>
 
   <p>
-    <a href="https://github.com/grapedjuice/ytm-rs/releases/latest"><img src="https://img.shields.io/github/v/release/grapedjuice/ytm-rs?style=flat-square&color=ff4e45" alt="Latest release"></a>
-    <a href="https://github.com/grapedjuice/ytm-rs/releases"><img src="https://img.shields.io/github/downloads/grapedjuice/ytm-rs/total?style=flat-square&color=ff4e45" alt="Downloads"></a>
+    <a href="https://github.com/Putra1996/YMusik/releases/latest"><img src="https://img.shields.io/github/v/release/Putra1996/YMusik?style=flat-square&color=ff4e45" alt="Latest release"></a>
+    <a href="https://github.com/Putra1996/YMusik/releases"><img src="https://img.shields.io/github/downloads/Putra1996/YMusik/total?style=flat-square&color=ff4e45" alt="Downloads"></a>
     <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-333?style=flat-square" alt="Platforms">
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/grapedjuice/ytm-rs?style=flat-square&color=333" alt="License: GPL-3.0"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/Putra1996/YMusik?style=flat-square&color=333" alt="License: GPL-3.0"></a>
     <a href="https://ko-fi.com/grapedjuice"><img src="https://img.shields.io/badge/Ko--fi-support-ff4e45?style=flat-square&logo=kofi&logoColor=white" alt="Support on Ko-fi"></a>
     <a href="https://discord.gg/wj9ycNgHV6"><img src="https://img.shields.io/badge/Discord-join-5865f2?style=flat-square&logo=discord&logoColor=white" alt="Join the Discord"></a>
   </p>
 
   <p>
     <a href="https://aerimusic.app/">Website</a> ·
-    <a href="https://github.com/grapedjuice/ytm-rs/releases/latest">Download</a> ·
+    <a href="https://github.com/Putra1996/YMusik/releases/latest">Download</a> ·
     <a href="#features">Features</a> ·
     <a href="#installation">Installation</a> ·
     <a href="#building-from-source">Build from source</a> ·
@@ -152,9 +152,15 @@ Community themes live on [themes.aerimusic.app](https://themes.aerimusic.app), w
 > The AppImage, RPM, pacman and macOS builds are not built here — see the instructions further down
 > to build those from source. Nothing is code-signed, so SmartScreen and Gatekeeper will warn.
 
-Downloads for every platform are on the [latest release](https://github.com/grapedjuice/ytm-rs/releases/latest). Once installed, Aeri keeps itself up to date; you can turn this off, or switch to nightly builds, in **Settings › About › Updates**.
+Downloads for every platform are on the [latest release](https://github.com/Putra1996/YMusik/releases/latest). Once installed, Aeri keeps itself up to date; you can turn this off, or switch to nightly builds, in **Settings › About › Updates**.
 
 File names below start with `aeri`. Each file is also there under the app's old name, starting with `ytm-rs`, so that older versions can update; the two are the same. Releases from before the rename have only the old names.
+
+Every release lists a SHA-256 for each file in its notes. To check one you downloaded:
+
+```sh
+sha256sum aeri-setup-0.5.4.exe          # Linux; on Windows: certutil -hashfile <file> SHA256
+```
 
 Update checks use GitHub's API, which allows 60 requests an hour without a token, shared by everyone on your IP address. Behind a busy VPN, proxy or shared network, that can run out. If Settings says GitHub is limiting update checks, create a [personal access token](https://github.com/settings/personal-access-tokens/new) (it needs no permissions; public repositories only) and set it as the `YTM_GITHUB_TOKEN` environment variable. Aeri sends it only to `api.github.com`.
 
@@ -190,7 +196,7 @@ Sign-ins are kept in your login Keychain. Jam links don't open the app on macOS 
 <summary><b>Linux</b></summary>
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/grapedjuice/ytm-rs/main/linux/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Putra1996/YMusik/arena/2f74a4f4-ymusik/linux/install.sh | sh
 ```
 
 This installs Aeri for your user (no root) in `~/.local/lib/ytm-rs`, with a `ytm-rs` command and an app menu entry. If WebKitGTK, other required libraries or desktop-file-utils (which lets the browser open jam links in the app) are missing, it installs them too (that step asks for your password). You can also download `aeri-<version>-linux-x86_64.tar.gz`, extract it and run `./install.sh`.
@@ -243,7 +249,7 @@ Sign-ins are still kept by the system (Credential Manager, Keychain or your keyr
 You need the [Rust toolchain](https://rustup.rs/).
 
 ```sh
-git clone https://github.com/grapedjuice/ytm-rs.git
+git clone https://github.com/Putra1996/YMusik.git
 cd ytm-rs
 ```
 
@@ -313,7 +319,7 @@ The relay in `server/` is a separate Cloudflare Worker, also in Rust ([workers-r
 
 ## Contributing
 
-Found a bug or have an idea? [Open an issue](https://github.com/grapedjuice/ytm-rs/issues). Questions, or a setup to show off? Head to [Discussions](https://github.com/grapedjuice/ytm-rs/discussions), or chat with us on [Discord](https://discord.gg/wj9ycNgHV6). Pull requests are welcome: see [Contributing to Aeri](CONTRIBUTING.md) for how. So are translations: see [Translating Aeri](TRANSLATING.md).
+Found a bug or have an idea? [Open an issue](https://github.com/Putra1996/YMusik/issues). Questions, or a setup to show off? Head to [Discussions](https://github.com/grapedjuice/ytm-rs/discussions), or chat with us on [Discord](https://discord.gg/wj9ycNgHV6). Pull requests are welcome: see [Contributing to Aeri](CONTRIBUTING.md) for how. So are translations: see [Translating Aeri](TRANSLATING.md).
 
 ## License
 

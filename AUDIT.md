@@ -10,6 +10,46 @@ dicatat di sini sesuai syarat lisensi.
 
 ---
 
+## 0. Kalau cuma mau tahu
+
+**Pakai [`v0.5.4`](https://github.com/Putra1996/YMusik/releases/latest)** — satu-satunya rilis yang
+membawa pemasang Windows (`aeri-setup-0.5.4.exe`), antarmuka Indonesia lengkap, dan seluruh
+perbaikan keamanan di bawah. Lima belas temuan, begini akhirnya:
+
+| Status | Jumlah | Item |
+|---|---|---|
+| **Diperbaiki** di repo ini, ada test/CI-nya | 8 | K-1, T-1, T-2, T-5, T-6, T-10, T-12, T-13 |
+| **Terjelaskan** (bukan bug aplikasi) | 1 | T-7 |
+| **Didokumentasikan** untuk pengguna | 2 | T-8 (butuh aturan Cloudflare saat deploy), T-9 (privasi, bisa dimatikan) |
+| **Dijaga** oleh ratchet, bukan ditambal | 1 | R-1 (845 titik panik, tidak boleh naik) |
+| **Dilaporkan**, tidak bisa dari sini | 3 | T-3 & T-4 (tertahan di crate `wry`/`tao`/GTK 0.18), T-11 (PRNG id Jam) |
+
+Cara memeriksa sendiri, tanpa percaya tulisan ini:
+
+```sh
+sha256sum aeri-setup-0.5.4.exe                       # bandingkan dengan catatan rilis
+strings ytm-rs | grep -c Putra1996/YMusik            # feed pembaruan menunjuk fork, bukan upstream
+grep -rnE '\.(lock|read|write)\(\)\.(unwrap|expect)\(' src/ | wc -l   # 0
+python3 tools/panics.py --check                      # 845 titik panik, ratchet tidak naik
+```
+
+Berkas mana yang mengerjakan apa:
+
+| Temuan | Berkas |
+|---|---|
+| K-1 | `Cargo.toml`/`Cargo.lock` (`rquickjs` 0.15.0) |
+| T-1 | `src/certpin.rs`, `src/chromecast.rs` |
+| T-2 | `src/update.rs` (digest wajib, `unzip_exe` menolak `..`/absolut/UNC) |
+| T-5 | `src/paths.rs` (menggantikan `directories`) |
+| T-10 | 523 `lock()`/`read()`/`write()` di seluruh `src/` |
+| T-12 | `src/open.rs` (`openable()`) |
+| T-13 | `src/update.rs` (endpoint `Putra1996/YMusik`) |
+| R-1 | `tools/panics.py`, `tools/panics.json` |
+| Windows | `.github/workflows/build.yml` + `installer/ytm-rs.iss` |
+| Indonesia | `locales/id-ID/*.ftl` |
+
+---
+
 ## 1. Ringkasan
 
 | # | Temuan | Tingkat | Status |
@@ -503,8 +543,9 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
 6. ~~Audit bertahap §6: relay Jam, rute lirik, sanitasi nama file, argumen proses eksternal,
    validasi URL deeplink.~~ Relay Jam dan rute lirik selesai dibaca penuh (§5.1, T-8/T-9/T-11).
    Nama file unduhan sudah benar sejak awal, dan seluruh pemanggilan proses eksternal bersih dari
-   shell (§5.1). Yang **masih** terbuka: `src/link.rs`, `src/open.rs`, `src/translate.rs`, dan
-   pembacaan baris-per-baris `backend.rs`/`ytm.rs`.
+   shell (§5.1). `src/link.rs`, `src/open.rs` (poin 11) dan `src/translate.rs` juga selesai.
+   Yang masih terbuka: pembacaan baris-per-baris `backend.rs`/`ytm.rs` — sisanya urusan waktu,
+   bukan temuan yang belum diketahui.
 7. ~~Kebijakan panic.~~ `clippy::unwrap_used`/`expect_used` tidak bisa dipakai (lihat R-1); diganti
    ratchet `tools/panics.py` + `tools/panics.json` yang jalan sebagai langkah pertama job
    "Test and clippy", jadi titik panik baru memerahkan PR tanpa menunggu review.
@@ -540,6 +581,7 @@ Yang tersisa, berurutan menurut nilai:
 | `src/backend.rs` dan 52 file lain | 523 `lock()`/`read()`/`write().unwrap()` → `unwrap_or_else(|e| e.into_inner())`: lock yang poisoned tidak lagi menjatuhkan seluruh aplikasi (T-10). |
 | `src/stream.rs`, `src/transfer/mod.rs`, `src/audio.rs`, `src/sing/source.rs`, `src/images.rs` | 133 `lock().unwrap()` dengan perbaikan yang sama (T-10 lanjutan). |
 | `src/open.rs` | `openable()`: target untuk `xdg-open` yang kosong atau berawalan `-` ditolak, dengan test (T-12). |
+| `README.md` | Tautan unduh, *badge* rilis, `install.sh`, `git clone` dan tautan issue kini menunjuk `Putra1996/YMusik`, bukan upstream — sebelumnya README menyuruh mengunduh rilis upstream, yang persis kesalahan T-13 dalam bentuk dokumentasi. Ditambah contoh `sha256sum` untuk memeriksa unduhan. |
 | `.github/workflows/build.yml` (job Windows) | Memasang Inno Setup dan membangun `aeri-setup-<versi>.exe` (`installer/ytm-rs.iss`), lalu mengunggahnya sebagai aset rilis. Tanpa ini, salinan Windows hanya ada dalam bentuk portable, dan pembaruan otomatis untuk salinan yang dipasang (yang mencari `aeri-setup-<versi>.exe`) tidak pernah menemukan berkasnya. |
 | `locales/id-ID/` | Terjemahan Indonesia dilengkapi: **353 pesan** yang tadinya jatuh ke bahasa Inggris (dari 1.889) kini diterjemahkan, jadi tidak ada lagi teks Inggris yang tersisa di antarmuka bahasa Indonesia. |
 | `README.md` | Blok di bagian Installation: berkas apa saja yang diterbitkan fork ini, dan bahwa pembaruan datang dari repo ini. Catatan privasi: lirik lewat `lyrics.aerimusic.app` (dan cara mematikannya), serta room Jam bukan rahasia (T-9, T-8). |
