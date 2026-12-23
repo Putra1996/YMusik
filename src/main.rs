@@ -26,6 +26,7 @@ mod audio_cache;
 mod cache;
 mod canvas;
 mod deeplink;
+mod dialog;
 mod destination;
 mod discord;
 mod elsewhere;
@@ -443,11 +444,11 @@ fn show_startup_error(error: &str, background: bool) {
     // `run_native` may fail before its creation callback initializes localization.
     i18n::init(None);
     let log = log_file_path().filter(|path| path.exists());
-    rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Error)
+    dialog::MessageDialog::new()
+        .set_level(dialog::MessageLevel::Error)
         .set_title(tr!("window-startup-error-title"))
         .set_description(startup_error_description(error, log.as_deref()))
-        .set_buttons(rfd::MessageButtons::Ok)
+        .set_buttons(dialog::MessageButtons::Ok)
         .show();
 }
 
