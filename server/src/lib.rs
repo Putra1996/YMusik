@@ -5,9 +5,15 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::cell::{Cell, RefCell};
+use wasm_bindgen::JsValue;
 use worker::*;
 
-const ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+mod ids;
+use ids::ALPHABET;
+
+/// Joins one address may make in one window, and how long the window is.
+const JOIN_LIMIT: i64 = 20;
+const JOIN_WINDOW_MS: i64 = 60 * 1000;
 const MAX_MEMBERS: usize = 16;
 const MAX_FRAME: usize = 256 * 1024;
 const GRACE_MS: i64 = 5 * 60 * 1000;
@@ -37,8 +43,51 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     if !upgrade.eq_ignore_ascii_case("websocket") {
         return Response::error("expected a websocket upgrade", 426);
     }
+    // A room code is six characters from a 31-letter alphabet, so someone could sit
+    // there trying codes. Nobody joins twenty rooms a minute by hand.
+    if let Some(ip) = req.headers().get("CF-Connecting-IP")? {
+        if joins_over_limit(&env, &ip).await {
+            return Response::error("too many joins, try again in a minute", 429);
+        }
+    }
     let stub = env.durable_object("ROOMS")?.id_from_name(&code)?.get_stub()?;
     stub.fetch_with_request(req).await
+}
+
+/// FNV-1a, hex: the limiter keys on this rather than on the address itself, so the
+/// durable object never stores where anyone lives.
+fn address_key(ip: &str) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in ip.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
+
+/// Whether this address has had its share of joins. A limiter that is missing or
+/// broken lets the join through: a relay that refuses everybody is worse than one
+/// that counts nothing.
+async fn joins_over_limit(env: &Env, ip: &str) -> bool {
+    let sent = async {
+        let stub = limiter_stub(env)?;
+        let url = format!("https://limiter/check?k={}", address_key(ip));
+        let res = stub.fetch_with_str(&url).await?;
+        Ok::<_, Error>(res.status_code())
+    };
+    match sent.await {
+        Ok(429) => true,
+        Ok(_) => false,
+        Err(e) => {
+            console_error!("limiter unavailable, letting the join through: {e}");
+            false
+        }
+    }
+}
+
+fn limiter_stub(env: &Env) -> Result<Stub> {
+    env.durable_object("LIMITER")?.id_from_name("global")?.get_stub()
+}
 }
 
 /// Room-wide settings, kept in storage under "meta".
@@ -414,8 +463,28 @@ fn member_list(members: &[(WebSocket, Member)]) -> Vec<Value> {
     members.iter().map(|(_, m)| json!({ "id": m.id, "name": m.name })).collect()
 }
 
+/// `n` bytes from the runtime's `crypto.getRandomValues`. Workers always have it;
+/// if it were missing the result is all zeroes, which `random_id` notices.
+fn random_bytes(n: u32) -> Vec<u8> {
+    let out = js_sys::Uint8Array::new_with_length(n);
+    let crypto = js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("crypto")).ok();
+    if let Some(crypto) = crypto.filter(|c| !c.is_undefined() && !c.is_null()) {
+        if let Ok(f) = js_sys::Reflect::get(&crypto, &JsValue::from_str("getRandomValues")) {
+            let _ = js_sys::Reflect::apply(&f, &crypto, &js_sys::Array::of1(&out));
+        }
+    }
+    out.to_vec()
+}
+
+/// A member id nobody can predict. `Math.random()` is seeded per isolate from the
+/// clock, so two rooms joining in the same millisecond could draw the same id —
+/// which is what let a guest pass for the host of another room.
 fn random_id() -> String {
-    (0..8)
+    if let Some(id) = ids::from_bytes(&random_bytes(64)) {
+        return id;
+    }
+    console_error!("jam: crypto.getRandomValues gave nothing usable, member id is not unpredictable");
+    (0..ids::LEN)
         .map(|_| ALPHABET[(js_sys::Math::random() * ALPHABET.len() as f64) as usize] as char)
         .collect()
 }
@@ -491,6 +560,57 @@ fn youtube_image(url: &str) -> bool {
 
 fn stats_stub(env: &Env) -> Result<Stub> {
     env.durable_object("STATS")?.id_from_name("global")?.get_stub()
+}
+
+/// Join attempts per address, counted in SQLite so a restart of the object does not
+/// forget them. One instance serves every address; a join is one request, so the
+/// serialisation costs nothing that matters.
+#[durable_object]
+pub struct Limiter {
+    sql: SqlStorage,
+}
+
+impl DurableObject for Limiter {
+    fn new(state: State, _env: Env) -> Self {
+        let sql = state.storage().sql();
+        for q in [
+            "CREATE TABLE IF NOT EXISTS joins (k TEXT NOT NULL, ts INTEGER NOT NULL)",
+            // Answers the count for one key, and lets the sweep find old rows.
+            "CREATE INDEX IF NOT EXISTS joins_by_key ON joins (k, ts)",
+            "CREATE INDEX IF NOT EXISTS joins_by_time ON joins (ts)",
+        ] {
+            if let Err(e) = sql.exec(q, None) {
+                console_error!("limiter schema: {e}");
+            }
+        }
+        Self { sql }
+    }
+
+    async fn fetch(&self, req: Request) -> Result<Response> {
+        let now = now() as i64;
+        let key = req.url()?.query_pairs().find(|(n, _)| n == "k").map(|(_, v)| v.into_owned()).unwrap_or_default();
+        if key.is_empty() {
+            return Response::error("no key", 400);
+        }
+        let since = now - JOIN_WINDOW_MS;
+        let row: Option<Num> = self
+            .sql
+            .exec("SELECT count(*) AS v FROM joins WHERE k = ? AND ts > ?", vec![key.as_str().into(), since.into()])?
+            .to_array()?
+            .into_iter()
+            .next();
+        let seen = row.and_then(|r| r.v).unwrap_or(0.0) as i64;
+        if seen >= JOIN_LIMIT {
+            return Response::error("too many joins", 429);
+        }
+        self.sql.exec("INSERT INTO joins (k, ts) VALUES (?, ?)", vec![key.into(), now.into()])?;
+        // One sweep per window per address that starts fresh: cheap, and it keeps the
+        // table the size of "addresses that joined in the last minute".
+        if seen == 0 {
+            self.sql.exec("DELETE FROM joins WHERE ts <= ?", vec![since.into()])?;
+        }
+        Response::ok("ok")
+    }
 }
 
 /// A room that hasn't reported in this long is presumed gone (rooms with
