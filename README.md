@@ -312,8 +312,10 @@ The relay in `server/` is a separate Cloudflare Worker, also in Rust ([workers-r
   that off, or `YTM_LYRICS_SERVER=https://your-server/` to point it at your own copy. YouTube
   Music's own lyrics and LRCLib are asked by the app directly either way.
 - **Room codes are short on purpose**, so they can be read out loud (no 0/O or 1/I), which also
-  means a room isn't secret: anyone who guesses or is given the code can join it. Don't play
-  anything in a public room you wouldn't want a stranger to see the title of.
+  means a room isn't secret: anyone who is given the code can join it. The relay limits each
+  address to 20 joins a minute, so guessing codes is slow, but a code you share is a code someone
+  else can use. Don't play anything in a public room you wouldn't want a stranger to see the title
+  of. Room codes are 6 characters because Morphe Music uses the same format (`JM` + 6).
 - Themes are native translations of CSS themes, so some details differ from the originals. Fonts that can't be redistributed (SF Pro, Spotify's) are replaced with the closest open fonts.
 - Aeri is an unofficial client. Changes to YouTube Music or third-party services can affect playback, sign-in or lyrics.
 

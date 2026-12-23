@@ -18,11 +18,12 @@ perbaikan keamanan di bawah. Lima belas temuan, begini akhirnya:
 
 | Status | Jumlah | Item |
 |---|---|---|
-| **Diperbaiki** di repo ini, ada test/CI-nya | 8 | K-1, T-1, T-2, T-5, T-6, T-10, T-12, T-13 |
+| **Diperbaiki** di repo ini, ada test/CI-nya | 10 | K-1, T-1, T-2, T-5, T-6, T-10, T-11, T-12, T-13 + T-8 (kode relay) |
+| **Perlu satu langkah di akun Cloudflare** | 1 | T-8: kodenya sudah ada dan lolos CI, tinggal `wrangler deploy` — tidak bisa dijalankan dari sini |
 | **Terjelaskan** (bukan bug aplikasi) | 1 | T-7 |
-| **Didokumentasikan** untuk pengguna | 2 | T-8 (butuh aturan Cloudflare saat deploy), T-9 (privasi, bisa dimatikan) |
+| **Didokumentasikan** untuk pengguna | 1 | T-9 (privasi, bisa dimatikan) |
 | **Dijaga** oleh ratchet, bukan ditambal | 1 | R-1 (845 titik panik, tidak boleh naik) |
-| **Dilaporkan**, tidak bisa dari sini | 3 | T-3 & T-4 (tertahan di crate `wry`/`tao`/GTK 0.18), T-11 (PRNG id Jam) |
+| **Dilaporkan**, tidak bisa dari sini | 2 | T-3 & T-4 (tertahan di crate `wry`/`tao`/GTK 0.18) |
 
 Cara memeriksa sendiri, tanpa percaya tulisan ini:
 
@@ -63,10 +64,10 @@ Berkas mana yang mengerjakan apa:
 | T-6 | `SECURITY.md` masih menyebut 0.3.x sebagai versi yang didukung, padahal aplikasi 0.5.0 | Rendah | **Diperbaiki** |
 | T-7 | CI Advisories upstream gagal pada commit target — persis karena K-1 | — | **Terjelaskan** |
 | R-1 | 179 pemakaian `unsafe`, **845** `unwrap`/`expect`/`panic!` di luar test di `src/` | Catatan | Turun dari 1.402; dijaga ratchet `tools/panics.py` |
-| T-8 | Kode room Jam 6 karakter (31⁶ ≈ 887 juta) dan percobaan gabung tidak dibatasi per-IP | Sedang | Dilaporkan; perbaikan di luar kode (rate limit Cloudflare), didokumentasikan |
+| T-8 | Kode room Jam 6 karakter (31⁶ ≈ 887 juta) dan percobaan gabung tidak dibatasi per-IP | Sedang | **Diperbaiki di repo** (batas 20 join/menit per alamat di relay); berlaku setelah `wrangler deploy` |
 | T-9 | Judul/artis/album/durasi lagu dikirim ke `lyrics.aerimusic.app`; ada JWT tersimpan | Rendah (privasi) | **Didokumentasikan** di README, bisa dimatikan (`YTM_LYRICS_SERVER=off`) |
 | T-10 | `lock()`/`read()`/`write()` di-unwrap: satu panik = lock poisoned untuk semua thread | Sedang | **Diperbaiki** (523 tempat di seluruh `src/`) |
-| T-11 | Id anggota Jam dibuat dengan `js_sys::Math::random()` (bukan CSPRNG) | Rendah | Dilaporkan |
+| T-11 | Id anggota Jam dibuat dengan `js_sys::Math::random()` (bukan CSPRNG) | Rendah | **Diperbaiki** (`crypto.getRandomValues`, tanpa bias modulo) |
 | T-12 | `xdg-open` menerima target apa adanya, termasuk yang berawalan `-` | Rendah | **Diperbaiki** (`openable()`) |
 | T-13 | Updater mengambil rilis dari `grapedjuice/ytm-rs`: pembaruan otomatis akan menimpa fork ini dengan versi upstream yang rentan | Tinggi | **Diperbaiki** (feed menunjuk `Putra1996/YMusik`) |
 
@@ -292,32 +293,44 @@ entri `directories` yang hilang, karena `dirs-sys`/`option-ext` masih dipakai `d
 direktori yang dimatikan dengan `$HOME/`) serta test path data dijalankan langsung di mesin audit
 (`rustc --test src/paths.rs`: 6 test lulus), dan ikut dijalankan lagi oleh CI.
 
-### T-8 (Sedang, dilaporkan): kode room Jam bisa ditebak
+### T-8 (Sedang) — diperbaiki di relay: percobaan gabung Jam tidak dibatasi
 
-`server/src/lib.rs:33` menerima kode 6 karakter dari alfabet 31 (`ABCDEFGHJKMNPQRSTUVWXYZ23456789`,
-tanpa `I`/`O`/`0`/`1` supaya tidak salah baca): 31⁶ ≈ 887 juta kemungkinan. Relay-nya sendiri ketat —
-batas 16 anggota, frame maksimum 256 KiB, `state`/`tick`/`control`/`end` hanya diterima dari host,
-tiap track divalidasi (`clean_track` memaksa `id`/`stands_for` berupa video id YouTube dan membuang
-gambar yang bukan dari host gambar YouTube), pelambatan token bucket 20 burst / 5 per detik per
-socket, dan host otomatis berpindah ke anggota terlama saat host keluar. **Yang tidak ada adalah
-pembatasan percobaan gabung**: tidak per IP, tidak per room. Dengan ~1.000 room aktif, penyerang
-yang menembak, katakanlah, 10 permintaan/detik akan masuk ke salah satu room dalam hitungan jam, lalu
-mendengar apa yang diputar di sana.
+`server/src/lib.rs` menerima kode 6 karakter dari alfabet 31
+(`ABCDEFGHJKMNPQRSTUVWXYZ23456789`, tanpa `I`/`O`/`0`/`1` supaya tidak salah baca): 31⁶ ≈ 887 juta
+kemungkinan. Relay-nya sendiri ketat — batas 16 anggota, frame maksimum 256 KiB,
+`state`/`tick`/`control`/`end` hanya diterima dari host, tiap track divalidasi (`clean_track`
+memaksa `id`/`stands_for` berupa video id YouTube dan membuang gambar yang bukan dari host gambar
+YouTube), pelambatan token bucket 20 burst / 5 per detik per socket, dan host otomatis berpindah ke
+anggota terlama saat host keluar. **Yang tidak ada adalah pembatasan percobaan gabung**: tidak per
+IP, tidak per room. Dengan ~1.000 room aktif, penyerang yang menembak 10 permintaan/detik akan masuk
+ke salah satu room dalam hitungan jam, lalu mendengar apa yang diputar di sana.
 
-**Rekomendasi "perpanjang jadi 8 karakter" saya batalkan sendiri setelah membaca kliennya.**
-`src/jam.rs` `normalize_code()` menerima kode Morphe Music, `JM` + 6 karakter (`JMAB-C234`), jadi
-kode 6 karakter itu **format bersama dengan aplikasi lain**, bukan pilihan bebas fork ini:
-memperpanjangnya berarti kode Aeri tidak bisa dipakai di Morphe dan sebaliknya. Yang tersisa
-sebagai perbaikan nyata adalah pembatasan percobaan, dan itu di luar kode aplikasi: satu aturan
-**Cloudflare Rate Limiting** pada path `/jam/*` (misalnya 20 percobaan per menit per IP, aksi
-*block* 1 menit) di zone `aerimusic.app`, atau `[[unsafe.bindings]]` `ratelimit` di
-`wrangler.jsonc` kalau mau di dalam Worker. Untuk fork ini, langkah itu tidak saya pasang karena
-tidak bisa diuji dari sini (butuh akun Cloudflare) dan `wrangler.jsonc` sengaja tidak saya ubah
-supaya deploy fork tidak menabrak domain upstream.
+**Rekomendasi "perpanjang jadi 8 karakter" dibatalkan setelah membaca kliennya.** `src/jam.rs`
+`normalize_code()` menerima kode Morphe Music, `JM` + 6 karakter (`JMAB-C234`), jadi kode 6 karakter
+itu **format bersama dengan aplikasi lain**: memperpanjangnya berarti kode Aeri tidak bisa dipakai di
+Morphe dan sebaliknya. Yang dikerjakan karena itu adalah pembatasan percobaan, di dalam Worker
+supaya ikut versi kode dan tidak bergantung pada setelan dashboard yang tak terlihat dari repo:
 
-Yang sudah dikerjakan untuk T-8: dokumentasi. `server/README.md` sudah menyebut kode 6 karakter
-sebagai bagian protokol; `README.md` sekarang menyebutkan terus terang bahwa room bukan rahasia.
-Sampai pembatasan percobaan dipasang, room Jam harus dianggap "bisa ditemukan orang".
+- **`Limiter`** — Durable Object baru (`server/src/lib.rs`, binding `LIMITER`, migrasi `v3` di
+  `server/wrangler.jsonc`), menyimpan percobaan di SQLite: `joins (k, ts)`. Pintu depan Worker
+  memanggilnya sebelum meneruskan ke room, dengan kunci **FNV-1a dari `CF-Connecting-IP`** —
+  alamatnya sendiri tidak disimpan, hanya hash-nya.
+- **Batas 20 join per menit per alamat** (`JOIN_LIMIT`/`JOIN_WINDOW_MS`). Lebih dari itu dijawab
+  **HTTP 429**; sapuan baris lama terjadi sekali per jendela per alamat yang mulai dari nol, jadi
+  tabelnya sebesar "alamat yang join dalam satu menit terakhir".
+- **Gagal-terbuka**: kalau binding atau object-nya bermasalah, join tetap dilanjutkan dan
+  kegagalannya dicatat (`limiter unavailable, letting the join through`). Relay yang menolak semua
+  orang lebih buruk daripada relay yang tidak menghitung apa pun.
+
+**Batas kejujuran:** kode ini lolos `cargo check --target wasm32` dan test native di CI (lihat §9),
+tetapi **belum dijalankan di akun Cloudflare** dan belum pernah menerima lalu lintas sungguhan —
+itu butuh akun dan `wrangler deploy`, dua hal yang tidak ada di sandbox ini. Sampai itu dilakukan,
+status T-8 adalah "kodenya siap, belum aktif". Room Jam tetap harus dianggap bisa ditemukan orang;
+`README.md` sudah menyebutkannya terus terang.
+
+Alternatif tanpa deploy kode, kalau lebih suka: satu aturan **Cloudflare Rate Limiting** pada
+`/jam/*` di zone `aerimusic.app` (20 percobaan/menit per IP, aksi *block* 1 menit). Keduanya boleh
+dipakai bersamaan.
 
 ### T-9 (Rendah, privasi, dilaporkan): metadata lagu ke server lirik pihak ketiga
 
@@ -382,12 +395,37 @@ dimulai `-` (`--help`, `-n`) akan dibaca sebagai opsi, bukan sebagai berkas. Sek
 Di Windows/macOS jalur ini tidak dipakai (eframe yang membuka link), jadi tidak ada yang berubah
 di sana.
 
-### T-11 (Rendah, dilaporkan): id anggota Jam dari PRNG non-kriptografis
+### T-11 (Rendah) — diperbaiki: id anggota Jam dari CSPRNG
 
-`server/src/lib.rs:417` `random_id()` memakai `js_sys::Math::random()`. Id itu dipakai untuk
-membandingkan siapa host (`meta.host == me.id`), tetapi id selalu **diberikan** server dan tidak
-pernah diterima dari klien, jadi menebaknya tidak memberi hak host. Yang perlu diperbaiki kalau
-nanti id dipakai untuk hal lain: pakai `crypto.getRandomValues` (lewat `web_sys`) atau `uuid`.
+`random_id()` dulu memakai `js_sys::Math::random()`. Id itu dipakai untuk menentukan siapa host
+(`meta.host == me.id`) dan untuk membedakan anggota di klien. Id selalu **diberikan** server dan
+tidak pernah diterima dari klien, jadi menebaknya tidak langsung memberi hak host — tetapi
+`Math.random()` di Workers di-seed per isolate dari jam, sehingga dua room yang dibuat pada
+milidetik yang sama bisa menarik urutan yang sama. Itu kelas bug "id dua room bisa kembar", bukan
+sekadar teori.
+
+Sekarang:
+
+- `random_bytes()` memanggil **`crypto.getRandomValues`** lewat `Reflect` (worker 0.8 tidak
+  membungkusnya), 64 byte per id.
+- **`server/src/ids.rs`** mengubah byte jadi 8 karakter tanpa bias: byte ≥ 248 dibuang, karena
+  248 = 8 × 31 adalah kelipatan 31 terbesar yang muat di satu byte — `byte % 31` pada semua 256
+  nilai akan membuat huruf awal lebih sering muncul.
+- Kalau runtime tidak punya `crypto` (tidak pernah terjadi di Workers), id tetap dibuat, tetapi
+  kejadiannya dicatat sebagai `console_error!` alih-alih diam-diam.
+
+Kode di `ids.rs` sengaja tidak menyentuh tipe Worker sama sekali, dan itu dipakai: `worker` hanya
+bisa dikompilasi untuk WebAssembly, jadi `cargo test` di crate relay **tidak pernah menjalankan
+test apa pun** — semua `#[test]` di `server/src/lib.rs` selama ini hanya diperiksa kompilasinya,
+bukan dijalankan. Karena itu `server/smoke/tests/ids.rs` memuat berkas yang sama lewat `#[path]`
+dan **benar-benar dijalankan** sebagai langkah CI baru ("Test the relay's pure code"). Itu juga
+menutup celah kecil yang ditemukan sambil mengerjakan ini: sebelumnya tidak ada satu test relay pun
+yang dieksekusi di CI.
+
+Yang tidak diubah: kode room di sisi klien (`src/jam.rs` `new_code()`) memakai `RandomState`
+(SipHash dengan kunci acak dari OS) dicampur waktu. Itu bukan CSPRNG bernama, tetapi kuncinya 128
+bit acak dan tidak dapat diprediksi dari luar; yang membatasi keamanan room adalah jumlah
+percobaannya, bukan kode itu sendiri (lihat T-8).
 
 ### R-1: `unsafe` dan `unwrap`
 
@@ -583,9 +621,11 @@ bisa dibedakan dari "sudah dicari polanya".
 
 Yang tersisa, berurutan menurut nilai:
 
-8. **T-8**: aturan Cloudflare Rate Limiting pada `/jam/*` (atau binding `ratelimit` di
-   `wrangler.jsonc`) — di luar kode aplikasi, jadi harus dipasang saat deploy. Panjang kode
-   **tidak** diubah (interop Morphe, lihat T-8).
+8. ~~**T-8**: pembatasan percobaan gabung.~~ Selesai di repo: Durable Object `Limiter`
+   (SQLite, kunci hash IP, 20 join/menit, gagal-terbuka) + binding `LIMITER` dan migrasi `v3`.
+   Sisa satu langkah yang tidak bisa dilakukan dari sandbox: `npx wrangler deploy` di akun
+   Cloudflare pemilik relay. Panjang kode **tidak** diubah (interop Morphe, lihat T-8).
+   ~~T-11~~ juga selesai (`crypto.getRandomValues` + `server/src/ids.rs`, dengan test native).
 9. ~~**T-10**: `lock().unwrap()` di `backend.rs`.~~ Selesai seluruhnya: 523 tempat di `src/`
    (127 backend + 133 lima file + 396 sisanya), 1.402 → 845 titik panik, tidak ada lagi
    `lock()`/`read()`/`write()` yang di-unwrap.
@@ -614,6 +654,11 @@ Yang tersisa, berurutan menurut nilai:
 | `src/stream.rs`, `src/transfer/mod.rs`, `src/audio.rs`, `src/sing/source.rs`, `src/images.rs` | 133 `lock().unwrap()` dengan perbaikan yang sama (T-10 lanjutan). |
 | `src/open.rs` | `openable()`: target untuk `xdg-open` yang kosong atau berawalan `-` ditolak, dengan test (T-12). |
 | `README.md` | Tautan unduh, *badge* rilis, `install.sh`, `git clone` dan tautan issue kini menunjuk `Putra1996/YMusik`, bukan upstream — sebelumnya README menyuruh mengunduh rilis upstream, yang persis kesalahan T-13 dalam bentuk dokumentasi. Ditambah contoh `sha256sum` untuk memeriksa unduhan. |
+| `server/src/ids.rs` | Baru: alfabet + `from_bytes()` tanpa bias modulo, tanpa tipe Worker sehingga bisa diuji native. |
+| `server/src/lib.rs` | `random_id()` memakai `crypto.getRandomValues`; Durable Object `Limiter` dan pemeriksaan 429 di pintu depan. |
+| `server/wrangler.jsonc` | Binding `LIMITER` dan migrasi `v3` (`new_sqlite_classes`). |
+| `server/smoke/tests/ids.rs` | Test native untuk `server/src/ids.rs` — satu-satunya test relay yang benar-benar dijalankan. |
+| `.github/workflows/build.yml` (job **Jam relay**) | Langkah baru **Test the relay's pure code** (`cargo test --test ids` di `server/smoke`), dan galat `cargo check` kini juga dikirim sebagai anotasi karena log job tidak terbaca dari sandbox. |
 | `.github/workflows/build.yml` (job Windows) | Memasang Inno Setup dan membangun `aeri-setup-<versi>.exe` (`installer/ytm-rs.iss`), lalu mengunggahnya sebagai aset rilis. Tanpa ini, salinan Windows hanya ada dalam bentuk portable, dan pembaruan otomatis untuk salinan yang dipasang (yang mencari `aeri-setup-<versi>.exe`) tidak pernah menemukan berkasnya. |
 | `locales/id-ID/` | Terjemahan Indonesia dilengkapi: **353 pesan** yang tadinya jatuh ke bahasa Inggris (dari 1.889) kini diterjemahkan, jadi tidak ada lagi teks Inggris yang tersisa di antarmuka bahasa Indonesia. |
 | `README.md` | Blok di bagian Installation: berkas apa saja yang diterbitkan fork ini, dan bahwa pembaruan datang dari repo ini. Catatan privasi: lirik lewat `lyrics.aerimusic.app` (dan cara mematikannya), serta room Jam bukan rahasia (T-9, T-8). |

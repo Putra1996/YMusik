@@ -24,9 +24,28 @@ the workers.dev address stays on for older app versions. A fork removes or chang
 ## Develop and test
 
 ```sh
-npx wrangler dev              # serves ws://127.0.0.1:8787, no account needed
-cd smoke && cargo run         # end-to-end smoke test against it (JAM_URL overrides the address)
+npx wrangler dev                        # serves ws://127.0.0.1:8787, no account needed
+cd smoke && cargo run                   # end-to-end smoke test against it (JAM_URL overrides the address)
+cd smoke && cargo test --test ids       # the id code, native — this is what CI runs
 ```
+
+`worker` only builds for WebAssembly, so `cargo test` in this crate compiles the tests but can
+never run them. The pure code lives in `src/ids.rs` for exactly that reason: `smoke/tests/ids.rs`
+includes it and runs it natively.
+
+## Rate limits
+
+Two things keep a room from being found by brute force:
+
+- **Joins per address.** Every websocket join goes through the `Limiter` Durable Object
+  (`LIMITER`), which counts attempts in SQLite, keyed by an FNV-1a hash of `CF-Connecting-IP`
+  (the address itself is not stored). More than **20 joins a minute** from one address gets
+  **HTTP 429** until the window passes. If the object is unhappy, the join is let through and the
+  error is logged — a relay that turns everyone away is worse than one that counts nothing.
+- **Messages per socket.** A token bucket per member: 20 at once, refilling 5 a second.
+
+Codes stay 6 characters: Morphe Music uses the same alphabet and `JM` + 6, so lengthening them
+would break room codes between the two apps.
 
 ## Metrics
 
@@ -47,7 +66,11 @@ Workers Logs can query it.
 The client side is `src/jam.rs` (connection) and `src/ui/jam.rs` (sync). Here is a summary.
 
 - **Codes** are 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. Input is case-insensitive.
-  Anything else gets HTTP 400.
+  Anything else gets HTTP 400. Codes are short on purpose (they're read out loud and shared between
+  apps), so they are not secrets: the join limit above is what stops someone trying a lot of them.
+- **Member ids** are 8 characters from the same alphabet, drawn from `crypto.getRandomValues` with
+  the biased values discarded (`src/ids.rs`). They are always assigned by the relay, never sent by
+  the client.
 - **Connect** with `GET /jam/{CODE}?create=1|0&name=<name>&v=1` as a WebSocket.
   - `create=1` makes you host. If the room has members, you get `taken`.
   - `create=0` joins. If the room doesn't exist, you get `not_found`. If you join an
