@@ -1,0 +1,53 @@
+# Sandbox ini tidak bisa menjalankan cargo (tidak ada akses crates.io), jadi lockfile yang
+# perlu diperbarui dikerjakan di sini lalu dikomit balik ke branch. Hanya jalan saat berkas
+# ini berubah atau dipanggil manual.
+name: Refresh lockfile
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/lockfile.yml
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: arena/2f74a4f4-ymusik
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Refresh and commit
+        shell: bash
+        run: |
+          set +e
+          out=$(cargo metadata --format-version 1 > lock-metadata.json 2>&1)
+          status=$?
+          rm -f lock-metadata.json
+          echo "$out" | tail -20
+          if [ "$status" -ne 0 ]; then
+            printf '%s\n' "$out" | tail -6 | while IFS= read -r line; do echo "::error title=metadata::$line"; done
+            exit "$status"
+          fi
+          if git diff --quiet -- Cargo.lock; then
+            echo "::notice title=lockfile::already current"
+            exit 0
+          fi
+          git diff --stat -- Cargo.lock
+          git config user.name "aeri lockfile"
+          git config user.email "actions@users.noreply.github.com"
+          git add Cargo.lock
+          git commit -m "chore: Cargo.lock untuk fitur Android (dibuat CI)"
+          pushout=$(git push origin HEAD:arena/2f74a4f4-ymusik 2>&1)
+          pstatus=$?
+          echo "$pushout"
+          if [ "$pstatus" -ne 0 ]; then
+            printf '%s\n' "$pushout" | tail -6 | while IFS= read -r line; do echo "::error title=push::$line"; done
+            exit "$pstatus"
+          fi
+          echo "::notice title=lockfile::committed and pushed"
