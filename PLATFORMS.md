@@ -56,11 +56,26 @@ Kesimpulan jujur:
 Saya jalankan percobaan nyata, bukan perkiraan: job **Android spike** (`.github/workflows/android-spike.yml`,
 hanya manual) mengompilasi aplikasi untuk `aarch64-linux-android` dengan NDK r26d di CI.
 
-Hasil run `51324063449`: **gagal di `openssl-sys v0.9.117`** — `reqwest` memakai `native-tls`
-(OpenSSL di Linux/Android), dan OpenSSL tidak bisa dikompilasi lintas tanpa disiapkan khusus.
-Itu baru rintangan pertama, dan yang paling mudah: pindah ke `rustls` akan menghapus OpenSSL dari
-jalur Android sepenuhnya (sekaligus mengecilkan biner), tetapi itu menyentuh TLS di seluruh aplikasi
-— termasuk pin sertifikat Chromecast — jadi harus dikerjakan dengan hati-hati, bukan sambil lalu.
+Hasil run pertama `51324063449`: **gagal di `openssl-sys v0.9.117`** — `reqwest` memakai
+`native-tls` (OpenSSL di Android), dan tidak ada `libssl` di NDK.
+
+Dua langkah pertama sudah dikerjakan, dan hasilnya bergerak maju:
+
+1. **OpenSSL dibangun dari sumber untuk Android** (`[target.'cfg(target_os = "android")'] openssl =
+   { version = "0.10", features = ["vendored"] }` di `Cargo.toml`). Ini menghindari keharusan
+   memindahkan seluruh aplikasi ke `rustls` hanya demi satu target.
+2. **`eframe` memakai backend `android-game-activity`** (fitur yang diteruskan ke `egui-winit` →
+   `winit` → `android-activity`), karena `android-activity` menolak dikompilasi tanpa memilih
+   backend. Fitur tidak mengubah lockfile, tetapi `android-activity` ternyata menarik satu crate
+   opsional baru (`simd_cesu8`) — dan sandbox ini tidak bisa menjalankan `cargo` untuk memperbarui
+   `Cargo.lock`. Solusinya sekarang menjadi bagian tetap repo: workflow **Refresh lockfile**
+   (`.github/workflows/lockfile.yml`) menjalankan `cargo metadata` di CI, lalu mengomit dan
+   mem-push `Cargo.lock` sendiri (`permissions: contents: write`). Commit bot `4f822c7` adalah
+   hasilnya.
+
+Yang gagal sesudahnya akan tampil sebagai anotasi pada job **Android spike** — bukan tebakan. Rintangan
+berikutnya yang tinggal: crate khusus desktop (`souvlaki`, tray, `awake`, `keyring`, `ort`) dan, yang
+paling menentukan, Foreground Service untuk audio saat layar mati.
 
 Rintangan berikutnya, dari membaca kodenya:
 
