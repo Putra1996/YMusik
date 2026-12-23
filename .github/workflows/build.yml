@@ -185,6 +185,11 @@ jobs:
         shell: bash
         run: |
           set +e
+          # Git Bash merombak argumen yang berawalan `/` menjadi jalur Windows, sehingga
+          # `/DAppVersion=…` sampai ke ISCC sebagai nama skrip kedua ("You may not specify
+          # more than one script filename"). Dimatikan untuk langkah ini.
+          export MSYS_NO_PATHCONV=1
+          export MSYS2_ARG_CONV_EXCL='*'
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           # Chocolatey's shim on PATH, then where the package installs it, then the 64-bit path.
           for candidate in iscc "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "/c/Program Files/Inno Setup 6/ISCC.exe"; do
