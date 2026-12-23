@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::cell::{Cell, RefCell};
-use worker::wasm_bindgen::JsValue;
+use worker::wasm_bindgen::{JsCast, JsValue};
 use worker::*;
 
 mod ids;
@@ -469,6 +469,8 @@ fn random_bytes(n: u32) -> Vec<u8> {
     let crypto = js_sys::Reflect::get(&js_sys::global(), &JsValue::from_str("crypto")).ok();
     if let Some(crypto) = crypto.filter(|c| !c.is_undefined() && !c.is_null()) {
         if let Ok(f) = js_sys::Reflect::get(&crypto, &JsValue::from_str("getRandomValues")) {
+            // `Reflect::apply` wants a typed `Function`, which is what this binding is.
+            let f: js_sys::Function = f.unchecked_into();
             let _ = js_sys::Reflect::apply(&f, &crypto, &js_sys::Array::of1(out.as_ref()));
         }
     }
