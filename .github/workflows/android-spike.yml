@@ -2,6 +2,7 @@
 # gagal. Hanya jalan saat dipanggil manual (`gh workflow run android-spike`), jadi tidak
 # pernah memerahkan push biasa. Hasilnya dicatat di PLATFORMS.md.
 # (Mengubah berkas ini sengaja memicunya lagi: lihat PLATFORMS.md.)
+# Run berikutnya memakai lockfile yang dibuat workflow Refresh lockfile.
 name: Android spike
 
 on:
