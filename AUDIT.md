@@ -551,9 +551,11 @@ upstream. Fork ini hanya menambal satu dependency dan menambah perkakas audit.
 
 ## 9. Bukti build (GitHub Actions)
 
-Run terbaru: **`51134171020`** (tag `v0.5.2`, commit `bcaff1f`) — **success penuh**, job macOS
+Run terbaru: **`51203956303`** (tag `v0.5.3`, commit `0da17d7`) — **success penuh**, job macOS
 dilewati (bukan dibatalkan) dan **Attach to release** menerbitkan
-**https://github.com/Putra1996/YMusik/releases/tag/v0.5.2**.
+**https://github.com/Putra1996/YMusik/releases/tag/v0.5.3**. Run branch untuk commit yang sama
+(`51203954194`) juga hijau — di situlah test i18n memeriksa 353 pesan Indonesia yang baru:
+`cargo test` lulus, jadi semua berkas `locales/id-ID/` terbaca Fluent dan tidak ada ID yang asing.
 
 | Job | Hasil | Isi |
 |-----|-------|-----|
@@ -582,9 +584,10 @@ Riwayat run yang membentuk hasil ini:
 | `51128939227` | `6170ba5` (tag `v0.5.1`) | ✅ job, ⚠️ run | rilis `v0.5.1` terbit; run merah karena alasan yang sama (macOS), sebelum `if:` job itu diubah |
 | `51129992702` | `bcaff1f` | ✅ | T-10 selesai (396 tempat), 845 titik panik — Linux, Windows, test, clippy, worker, advisory |
 | `51134171020` | `bcaff1f` (tag `v0.5.2`) | ✅ | run tag pertama yang hijau penuh (macOS dilewati, bukan dibatalkan) + **Attach to release** → `releases/tag/v0.5.2` |
+| `51203956303` | `0da17d7` (tag `v0.5.3`) | ✅ | terjemahan Indonesia lengkap (353 pesan) + rilis `v0.5.3`; test i18n lulus di Linux dan Windows |
 
 **Cara mendapatkan aplikasinya:** buka
-**https://github.com/Putra1996/YMusik/releases/latest** (sekarang `v0.5.2`) — keempat berkas di
+**https://github.com/Putra1996/YMusik/releases/latest** (sekarang `v0.5.3`) — keempat berkas di
 tabel bisa diunduh langsung tanpa login:
 
 | Berkas | Untuk |
@@ -594,9 +597,9 @@ tabel bisa diunduh langsung tanpa login:
 | `aeri_<versi>_amd64.deb` | Debian/Ubuntu (`sudo apt install ./aeri_<versi>_amd64.deb`) |
 | `aeri-portable-<versi>-windows-x86_64.zip` | Windows portable (ekstrak, jalankan `ytm-rs.exe`) |
 
-Rilis yang ada: `v0.5.0` (audit), `v0.5.1` (updater menunjuk fork), `v0.5.2` (**dipakai** — T-10
-selesai). Mulai `v0.5.1`, aplikasi memperbarui dirinya dari repo ini, jadi pemasangan berikutnya
-tidak perlu unduh manual lagi.
+Rilis yang ada: `v0.5.0` (audit), `v0.5.1` (updater menunjuk fork), `v0.5.2` (T-10 selesai),
+`v0.5.3` (**dipakai** — antarmuka Indonesia lengkap). Mulai `v0.5.1`, aplikasi memperbarui dirinya
+dari repo ini, jadi pemasangan berikutnya tidak perlu unduh manual lagi.
 
 Alternatif tanpa rilis: repo → **Actions** → **Build** → run terbaru → **Artifacts** (perlu akun,
 dan kedaluwarsa). Push tag `v*` berikutnya akan menerbitkan rilis baru dengan cara yang sama.
