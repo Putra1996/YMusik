@@ -559,20 +559,19 @@ upstream. Fork ini hanya menambal satu dependency dan menambah perkakas audit.
 
 ## 9. Bukti build (GitHub Actions)
 
-Run terbaru: **`51203956303`** (tag `v0.5.3`, commit `0da17d7`) — **success penuh**, job macOS
+Run terbaru: **`51215182881`** (tag `v0.5.4`, commit `fb9c198`) — **success penuh**, job macOS
 dilewati (bukan dibatalkan) dan **Attach to release** menerbitkan
-**https://github.com/Putra1996/YMusik/releases/tag/v0.5.3**. Run branch untuk commit yang sama
-(`51203954194`) juga hijau — di situlah test i18n memeriksa 353 pesan Indonesia yang baru:
-`cargo test` lulus, jadi semua berkas `locales/id-ID/` terbaca Fluent dan tidak ada ID yang asing.
+**https://github.com/Putra1996/YMusik/releases/tag/v0.5.4** dengan **lima** aset, termasuk
+`aeri-setup-0.5.4.exe` (16,7 MB) yang sekarang dibangun CI sendiri.
 
 | Job | Hasil | Isi |
 |-----|-------|-----|
-| Test and clippy | ✅ | langkah **Panic policy** (`tools/panics.py`, 1.275 titik panik di 80 file, tidak ada yang naik), lalu `cargo test --locked` — termasuk test baru `certpin` (4) dan `an_archive_with_a_way_out_of_its_folder_is_refused` — lalu `cargo clippy --locked --all-targets -- -D warnings` |
-| Linux | ✅ | `aeri-0.5.0-linux-x86_64.tar.gz` (25,2 MB), `aeri-portable-0.5.0-linux-x86_64.tar.gz` (25,1 MB), `aeri_0.5.0_amd64.deb` (19,7 MB) |
-| Windows | ✅ | `aeri-portable-0.5.0-windows-x86_64.zip` (53,1 MB); ini yang mengompilasi `paths::data_dir`, `certpin` dan `tar_command()` versi Windows (`System32\tar.exe`) |
+| Test and clippy | ✅ | langkah **Panic policy** (`tools/panics.py`, 845 titik panik di 50 file, tidak ada yang naik), lalu `cargo test --locked` — termasuk test `certpin`, arsip update, dan seluruh test i18n untuk 353 pesan Indonesia — lalu `cargo clippy --locked --all-targets -- -D warnings` |
+| Linux | ✅ | `aeri-0.5.4-linux-x86_64.tar.gz` (25,2 MB), `aeri-portable-0.5.4-linux-x86_64.tar.gz` (25,1 MB), `aeri_0.5.4_amd64.deb` (19,7 MB) |
+| Windows | ✅ | `aeri-portable-0.5.4-windows-x86_64.zip` (53 MB) **dan** `aeri-setup-0.5.4.exe` (16,7 MB) dari Inno Setup; job ini juga yang mengompilasi `paths::data_dir`, `certpin` dan `tar_command()` versi Windows (`System32\tar.exe`) |
 | Jam relay (worker) | ✅ | **baru:** `cargo check --locked --target wasm32-unknown-unknown` untuk `server/` dan untuk `server/smoke/` — relay Jam sekarang ikut diperiksa setiap push |
 | RustSec advisories | ✅ | 0 vulnerability, 22 advisory diabaikan beralasan |
-| Attach to release | ✅ | rilis dengan keempat berkas di atas sebagai aset, jadi tautan unduhannya permanen (artifact Actions kedaluwarsa) |
+| Attach to release | ✅ | rilis dengan kelima berkas di atas sebagai aset, jadi tautan unduhannya permanen (artifact Actions kedaluwarsa) |
 | macOS | ⏭️ dilewati | runner macOS di repo ini dibatalkan sebelum mulai; karena job yang *cancelled* membuat seluruh run merah (termasuk run tag yang menerbitkan rilis), job ini sekarang hanya jalan saat dipanggil manual (`workflow_dispatch`) |
 
 Riwayat run yang membentuk hasil ini:
@@ -593,6 +592,7 @@ Riwayat run yang membentuk hasil ini:
 | `51129992702` | `bcaff1f` | ✅ | T-10 selesai (396 tempat), 845 titik panik — Linux, Windows, test, clippy, worker, advisory |
 | `51134171020` | `bcaff1f` (tag `v0.5.2`) | ✅ | run tag pertama yang hijau penuh (macOS dilewati, bukan dibatalkan) + **Attach to release** → `releases/tag/v0.5.2` |
 | `51203956303` | `0da17d7` (tag `v0.5.3`) | ✅ | terjemahan Indonesia lengkap (353 pesan) + rilis `v0.5.3`; test i18n lulus di Linux dan Windows |
+| `51215182881` | `fb9c198` (tag `v0.5.4`) | ✅ | pemasang Windows (`aeri-setup-0.5.4.exe`) ikut terbangun dan terbit; dua run sebelumnya gagal di langkah itu dan sebabnya tertulis di bawah |
 
 **Cara mendapatkan aplikasinya:** buka
 **https://github.com/Putra1996/YMusik/releases/latest** (sekarang `v0.5.3`) — keempat berkas di
@@ -606,7 +606,7 @@ tabel bisa diunduh langsung tanpa login:
 | `aeri-portable-<versi>-windows-x86_64.zip` | Windows portable (ekstrak, jalankan `ytm-rs.exe`) |
 
 Rilis yang ada: `v0.5.0` (audit), `v0.5.1` (updater menunjuk fork), `v0.5.2` (T-10 selesai),
-`v0.5.3` (**dipakai** — antarmuka Indonesia lengkap). Mulai `v0.5.1`, aplikasi memperbarui dirinya
+`v0.5.3` (antarmuka Indonesia lengkap), `v0.5.4` (**dipakai** — pemasang Windows). Mulai `v0.5.1`, aplikasi memperbarui dirinya
 dari repo ini, jadi pemasangan berikutnya tidak perlu unduh manual lagi.
 
 Alternatif tanpa rilis: repo → **Actions** → **Build** → run terbaru → **Artifacts** (perlu akun,
