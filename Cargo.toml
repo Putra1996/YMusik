@@ -119,6 +119,10 @@ x11rb = { version = "0.13.2", default-features = false, features = ["screensaver
 openssl = { version = "0.10", features = ["vendored"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
+# QuickJS bindings are generated for the target instead of being taken from the crate's
+# prebuilt set, which has no aarch64-linux-android file. Needs libclang when building.
+# Resolver 2 keeps this feature (and the bindgen build) off the desktop targets.
+rquickjs-sys = { version = "0.15.0", features = ["bindgen"] }
 # native-tls uses OpenSSL on Android, and the NDK has no libssl to link against, so it is
 # built from source here (the spike in .github/workflows/android-spike.yml needs the NDK's
 # clang on CC/AR for that). Same crate and features as the Linux section, so the lockfile

@@ -8,6 +8,7 @@ on:
   push:
     paths:
       - .github/workflows/lockfile.yml
+      - Cargo.toml
 
 permissions:
   contents: write

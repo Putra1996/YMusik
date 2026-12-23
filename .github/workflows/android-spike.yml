@@ -37,19 +37,23 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # rquickjs-sys generates its QuickJS bindings for Android with bindgen.
+      - name: libclang for bindgen
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang libclang-dev
+
+      # cargo-ndk sets CC, AR, the linker and the sysroot for every C dependency,
+      # OpenSSL included; the hand-written variables were not enough for openssl-src.
+      - name: cargo-ndk
+        run: cargo install -q cargo-ndk --locked
+
       - name: cargo check for Android
         shell: bash
         env:
           CARGO_TERM_COLOR: never
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: |
           set +e
-          ndk="${{ steps.ndk.outputs.ndk-path }}"
-          tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$tool/aarch64-linux-android24-clang"
-          export CC_aarch64_linux_android="$tool/aarch64-linux-android24-clang"
-          export AR_aarch64_linux_android="$tool/llvm-ar"
-          export CXX_aarch64_linux_android="$tool/aarch64-linux-android24-clang++"
-          out=$(cargo check --locked --target aarch64-linux-android 2>&1)
+          out=$(cargo ndk -t arm64-v8a check --locked 2>&1)
           status=$?
           printf '%s\n' "$out" | tail -60
           printf '%s\n' "$out" | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' \
