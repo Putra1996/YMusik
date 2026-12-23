@@ -328,6 +328,13 @@ itu butuh akun dan `wrangler deploy`, dua hal yang tidak ada di sandbox ini. Sam
 status T-8 adalah "kodenya siap, belum aktif". Room Jam tetap harus dianggap bisa ditemukan orang;
 `README.md` sudah menyebutkannya terus terang.
 
+Sisi aplikasi juga diperbaiki supaya batas itu tidak tampil sebagai "koneksi terputus": kalau
+handshake dijawab **429** — batas join relay ini, atau batas harian Cloudflare (`error 1027`, juga
+429) — aplikasi sekarang berhenti mencoba dan menampilkan *"Peladen Jam sedang sibuk. Coba lagi
+sebentar lagi."*, bukan mengulang enam kali lalu bilang koneksi hilang. **400/426** (alamat relay
+salah) juga dijelaskan sebagai penolakan; **5xx** tetap dicoba ulang karena room memang bisa kembali.
+Klasifikasinya fungsi murni dengan test (`refused()` di `src/jam.rs`).
+
 Alternatif tanpa deploy kode, kalau lebih suka: satu aturan **Cloudflare Rate Limiting** pada
 `/jam/*` di zone `aerimusic.app` (20 percobaan/menit per IP, aksi *block* 1 menit). Keduanya boleh
 dipakai bersamaan.
@@ -654,6 +661,8 @@ Yang tersisa, berurutan menurut nilai:
 | `src/stream.rs`, `src/transfer/mod.rs`, `src/audio.rs`, `src/sing/source.rs`, `src/images.rs` | 133 `lock().unwrap()` dengan perbaikan yang sama (T-10 lanjutan). |
 | `src/open.rs` | `openable()`: target untuk `xdg-open` yang kosong atau berawalan `-` ditolak, dengan test (T-12). |
 | `README.md` | Tautan unduh, *badge* rilis, `install.sh`, `git clone` dan tautan issue kini menunjuk `Putra1996/YMusik`, bukan upstream — sebelumnya README menyuruh mengunduh rilis upstream, yang persis kesalahan T-13 dalam bentuk dokumentasi. Ditambah contoh `sha256sum` untuk memeriksa unduhan. |
+| `src/jam.rs` | Handshake yang dijawab 429/400/426 dijelaskan sebagai penolakan (tidak dicoba ulang enam kali); test `refused()` memakai `tungstenite::Error::Http` buatan. |
+| `locales/{en-US,id-ID}/jam.ftl` | Pesan baru `jam-server-busy` dan `jam-refused-code` di kedua bahasa. |
 | `server/src/ids.rs` | Baru: alfabet + `from_bytes()` tanpa bias modulo, tanpa tipe Worker sehingga bisa diuji native. |
 | `server/src/lib.rs` | `random_id()` memakai `crypto.getRandomValues`; Durable Object `Limiter` dan pemeriksaan 429 di pintu depan. |
 | `server/wrangler.jsonc` | Binding `LIMITER` dan migrasi `v3` (`new_sqlite_classes`). |
