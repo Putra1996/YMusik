@@ -160,7 +160,7 @@ File names below start with `aeri`. Each file is also there under the app's old 
 Every release lists a SHA-256 for each file in its notes. To check one you downloaded:
 
 ```sh
-sha256sum aeri-setup-0.5.4.exe          # Linux; on Windows: certutil -hashfile <file> SHA256
+sha256sum aeri-setup-<version>.exe       # Linux; on Windows: certutil -hashfile <file> SHA256
 ```
 
 Update checks use GitHub's API, which allows 60 requests an hour without a token, shared by everyone on your IP address. Behind a busy VPN, proxy or shared network, that can run out. If Settings says GitHub is limiting update checks, create a [personal access token](https://github.com/settings/personal-access-tokens/new) (it needs no permissions; public repositories only) and set it as the `YTM_GITHUB_TOKEN` environment variable. Aeri sends it only to `api.github.com`.

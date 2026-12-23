@@ -12,8 +12,9 @@ dicatat di sini sesuai syarat lisensi.
 
 ## 0. Kalau cuma mau tahu
 
-**Pakai [`v0.5.4`](https://github.com/Putra1996/YMusik/releases/latest)** — satu-satunya rilis yang
-membawa pemasang Windows (`aeri-setup-0.5.4.exe`), antarmuka Indonesia lengkap, dan seluruh
+**Pakai [`v0.5.5`](https://github.com/Putra1996/YMusik/releases/latest)** — rilis dengan pemasang
+Windows (`aeri-setup-<versi>.exe`), antarmuka Indonesia lengkap, pesan Jam yang jelas saat relay
+penuh, dan seluruh
 perbaikan keamanan di bawah. Lima belas temuan, begini akhirnya:
 
 | Status | Jumlah | Item |
@@ -28,7 +29,7 @@ perbaikan keamanan di bawah. Lima belas temuan, begini akhirnya:
 Cara memeriksa sendiri, tanpa percaya tulisan ini:
 
 ```sh
-sha256sum aeri-setup-0.5.4.exe                       # bandingkan dengan catatan rilis
+sha256sum aeri-setup-<versi>.exe                     # bandingkan dengan catatan rilis
 strings ytm-rs | grep -c Putra1996/YMusik            # feed pembaruan menunjuk fork, bukan upstream
 grep -rnE '\.(lock|read|write)\(\)\.(unwrap|expect)\(' src/ | wc -l   # 0
 python3 tools/panics.py --check                      # 845 titik panik, ratchet tidak naik
