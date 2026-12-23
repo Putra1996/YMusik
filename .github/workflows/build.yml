@@ -87,6 +87,8 @@ jobs:
       # tidak selalu terbaca, galat kompilasinya juga dijadikan anotasi.
       - name: Check the worker
         shell: bash
+        env:
+          CARGO_TERM_COLOR: never
         run: |
           set +e
           out=$(cargo check --locked --manifest-path server/Cargo.toml --target wasm32-unknown-unknown 2>&1)
@@ -94,7 +96,10 @@ jobs:
           echo "$out"
           if [ "$status" -ne 0 ]; then
             # Anotasi: galat kompilasi harus terbaca dari API, log job tidak bisa.
-            printf '%s\n' "$out" | tail -25 | while IFS= read -r line; do echo "::error title=worker::${line}"; done
+            # Hanya baris galat (GitHub memotong anotasi per langkah), tanpa warna.
+            printf '%s\n' "$out" | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' \
+              | grep -E '^(error|warning: unused)' -A4 | head -8 \
+              | while IFS= read -r line; do echo "::error title=worker::${line}"; done
           fi
           exit "$status"
 
@@ -103,13 +108,16 @@ jobs:
       # secara native, dan benar-benar dijalankan.
       - name: Test the relay's pure code
         shell: bash
+        env:
+          CARGO_TERM_COLOR: never
         run: |
           set +e
           out=$(cargo test --locked --manifest-path server/smoke/Cargo.toml --test ids 2>&1)
           status=$?
           echo "$out"
           if [ "$status" -ne 0 ]; then
-            echo "$out" | tail -30 | while IFS= read -r line; do echo "::error title=relay test::$line"; done
+            printf '%s\n' "$out" | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' | tail -8 \
+              | while IFS= read -r line; do echo "::error title=relay test::${line}"; done
           fi
           exit "$status"
 
