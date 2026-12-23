@@ -73,9 +73,17 @@ Dua langkah pertama sudah dikerjakan, dan hasilnya bergerak maju:
    mem-push `Cargo.lock` sendiri (`permissions: contents: write`). Commit bot `4f822c7` adalah
    hasilnya.
 
-Yang gagal sesudahnya akan tampil sebagai anotasi pada job **Android spike** — bukan tebakan. Rintangan
-berikutnya yang tinggal: crate khusus desktop (`souvlaki`, tray, `awake`, `keyring`, `ort`) dan, yang
-paling menentukan, Foreground Service untuk audio saat layar mati.
+**Rintangan yang tersisa sesudah dua langkah itu, terbaca dari anotasi run `51363591414`:**
+
+1. `openssl-sys`: `install OpenSSL: 'make' reported failure with exit status: 2` — skrip build
+   OpenSSL tidak menemukan toolchain NDK. Perlu meneruskan `ANDROID_NDK_HOME` (dan memakai
+   `cargo-ndk`, yang mengurus `CC`/`AR`/sysroot untuk OpenSSL) di job spike.
+2. `rquickjs-sys 0.15.0` tidak membawa binding untuk `aarch64-linux-android`; crate itu harus
+   dibangun dengan fitur `bindgen` (butuh libclang di runner), yang juga menambah crate baru ke
+   lockfile — sudah ditangani workflow **Refresh lockfile**.
+
+Sesudah dua itu, sisa daftar yang sama: crate khusus desktop (`souvlaki`, tray, `awake`, `keyring`,
+`ort`) dan, yang paling menentukan, **Foreground Service untuk audio saat layar mati**.
 
 Rintangan berikutnya, dari membaca kodenya:
 
