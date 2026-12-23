@@ -657,8 +657,9 @@ Yang tersisa, berurutan menurut nilai:
 | `server/src/ids.rs` | Baru: alfabet + `from_bytes()` tanpa bias modulo, tanpa tipe Worker sehingga bisa diuji native. |
 | `server/src/lib.rs` | `random_id()` memakai `crypto.getRandomValues`; Durable Object `Limiter` dan pemeriksaan 429 di pintu depan. |
 | `server/wrangler.jsonc` | Binding `LIMITER` dan migrasi `v3` (`new_sqlite_classes`). |
+| `server/deploy.sh`, `server/deploy.ps1` | Langkah deploy yang bisa dijalankan pemilik akun tanpa memahami wrangler: login di browser, dry run, deploy, lalu 25 percobaan join untuk membuktikan 429 muncul. Tidak pernah memegang token. |
 | `server/smoke/tests/ids.rs` | Test native untuk `server/src/ids.rs` — satu-satunya test relay yang benar-benar dijalankan. |
-| `.github/workflows/build.yml` (job **Jam relay**) | Langkah baru **Test the relay's pure code** (`cargo test --test ids` di `server/smoke`), dan galat `cargo check` kini juga dikirim sebagai anotasi karena log job tidak terbaca dari sandbox. |
+| `.github/workflows/build.yml` (job **Jam relay**) | Langkah baru `bash -n server/deploy.sh` (skrip tetap bisa di-parse), **Test the relay's pure code** (`cargo test --test ids` di `server/smoke`), dan galat `cargo check` kini juga dikirim sebagai anotasi karena log job tidak terbaca dari sandbox. |
 | `.github/workflows/build.yml` (job Windows) | Memasang Inno Setup dan membangun `aeri-setup-<versi>.exe` (`installer/ytm-rs.iss`), lalu mengunggahnya sebagai aset rilis. Tanpa ini, salinan Windows hanya ada dalam bentuk portable, dan pembaruan otomatis untuk salinan yang dipasang (yang mencari `aeri-setup-<versi>.exe`) tidak pernah menemukan berkasnya. |
 | `locales/id-ID/` | Terjemahan Indonesia dilengkapi: **353 pesan** yang tadinya jatuh ke bahasa Inggris (dari 1.889) kini diterjemahkan, jadi tidak ada lagi teks Inggris yang tersisa di antarmuka bahasa Indonesia. |
 | `README.md` | Blok di bagian Installation: berkas apa saja yang diterbitkan fork ini, dan bahwa pembaruan datang dari repo ini. Catatan privasi: lirik lewat `lyrics.aerimusic.app` (dan cara mematikannya), serta room Jam bukan rahasia (T-9, T-8). |

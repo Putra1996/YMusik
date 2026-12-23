@@ -11,6 +11,17 @@ messages. It also keeps the host's last state so late joiners can catch up.
 You need Rust with the `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`)
 and Node (for `npx`). Wrangler runs the build for you through `worker-build`.
 
+Two scripts do the whole thing and then check that the join limit really answers 429.
+They never touch a token: `wrangler login` opens your browser and keeps the credential on
+your machine.
+
+```sh
+server/deploy.sh                    # Linux, macOS, Windows via Git Bash
+powershell -File server\deploy.ps1  # Windows, PowerShell
+```
+
+Doing it by hand is the same four steps:
+
 ```sh
 cd server
 npx wrangler login

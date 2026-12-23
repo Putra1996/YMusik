@@ -121,6 +121,11 @@ jobs:
           fi
           exit "$status"
 
+      # Skrip deploy tidak dijalankan di CI (butuh akun), tetapi setidaknya harus tetap
+      # bisa di-parse: satu salah kutip di sini akan menggagalkan deploy orang lain.
+      - name: Check the deploy script
+        run: bash -n server/deploy.sh
+
       # Uji asap end-to-end-nya (butuh `wrangler dev` yang berjalan, jadi hanya kompilasi).
       - name: Check the smoke test
         run: cargo check --locked --manifest-path server/smoke/Cargo.toml
