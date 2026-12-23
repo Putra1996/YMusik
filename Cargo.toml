@@ -140,8 +140,9 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSApplication", "NSBitmapImageRep", "NSButton", "NSControl", "NSGraphics", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSResponder", "NSScreen", "NSTrackingArea", "NSView", "NSWindow", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSAppleEventDescriptor", "NSAppleEventManager", "NSGeometry", "NSObjCRuntime", "NSProcessInfo", "NSString", "NSUserDefaults"] }
 
-[target.'cfg(not(target_os = "linux"))'.dependencies]
-# The tray icon on Windows and macOS.
+[target.'cfg(all(not(target_os = "linux"), not(target_os = "android")))'.dependencies]
+# The tray icon on Windows and macOS. Android has no tray (src/tray_android.rs), and
+# tray-icon's menu crate (muda) has no Android platform at all.
 tray-icon = "0.26.1"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]

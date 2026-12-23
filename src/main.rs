@@ -75,6 +75,10 @@ mod theme;
 mod themes_site;
 mod transfer;
 mod translate;
+#[cfg(not(target_os = "android"))]
+mod tray;
+#[cfg(target_os = "android")]
+#[path = "tray_android.rs"]
 mod tray;
 mod trim;
 mod turnstile;
