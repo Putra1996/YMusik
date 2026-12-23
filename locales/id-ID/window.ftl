@@ -57,3 +57,14 @@ palette-actions = Aksi
 palette-title = Command palette
 palette-search = Cari halaman, pengaturan, playlist, dan tindakan
 palette-search-for = Cari “{ $query }”
+
+ui-loud = Keras
+window-mac-settings = Pengaturan…
+window-mac-window = Jendela
+window-mac-close = Tutup
+window-startup-error-title = Aeri gagal dibuka
+window-startup-error-log = Rinciannya ditulis ke { $path }.
+widget-hide-from-sidebar = Sembunyikan dari bilah samping
+widget-show-in-sidebar = Tampilkan di bilah samping
+widget-pin-speed-dial = Sematkan ke Dengarkan lagi
+widget-unpin-speed-dial = Lepas sematan dari Dengarkan lagi

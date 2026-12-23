@@ -533,6 +533,7 @@ Yang tersisa, berurutan menurut nilai:
 | `src/backend.rs` dan 52 file lain | 523 `lock()`/`read()`/`write().unwrap()` → `unwrap_or_else(|e| e.into_inner())`: lock yang poisoned tidak lagi menjatuhkan seluruh aplikasi (T-10). |
 | `src/stream.rs`, `src/transfer/mod.rs`, `src/audio.rs`, `src/sing/source.rs`, `src/images.rs` | 133 `lock().unwrap()` dengan perbaikan yang sama (T-10 lanjutan). |
 | `src/open.rs` | `openable()`: target untuk `xdg-open` yang kosong atau berawalan `-` ditolak, dengan test (T-12). |
+| `locales/id-ID/` | Terjemahan Indonesia dilengkapi: **353 pesan** yang tadinya jatuh ke bahasa Inggris (dari 1.889) kini diterjemahkan, jadi tidak ada lagi teks Inggris yang tersisa di antarmuka bahasa Indonesia. |
 | `README.md` | Blok di bagian Installation: berkas apa saja yang diterbitkan fork ini, dan bahwa pembaruan datang dari repo ini. Catatan privasi: lirik lewat `lyrics.aerimusic.app` (dan cara mematikannya), serta room Jam bukan rahasia (T-9, T-8). |
 | `src/chromecast.rs` | `pin()` setelah handshake TLS: sertifikat speaker di-SHA-256 dan dibandingkan dengan yang dicatat; yang berbeda ditolak (T-1). `YTM_CAST_CERTS=off` untuk mematikan. |
 | `src/update.rs` | Feed rilis menunjuk `Putra1996/YMusik`, jadi pembaruan otomatis tidak menimpa fork ini dengan upstream (T-13). Rilis tanpa digest tidak diunduh dan tidak dipasang; dev hook `YTM_UPDATE_ALLOW_UNVERIFIED` (T-2). Isi arsip dibaca dulu dan setiap nama wajib lolos `safe_member()` sebelum `tar -xf`; perintah `tar` disatukan di `tar_command()` (T-2 lanjutan). Dua test baru. |

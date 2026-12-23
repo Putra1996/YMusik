@@ -53,3 +53,24 @@ status-resumed-at = Melanjutkan dari sebelumnya, pada { $time }
 status-downloads-moved = Musikmu sekarang ada di folder Aeri
 status-downloads-moved-but = { $count } file tidak bisa dipindahkan dan masih ada di folder lama
 status-downloads-not-moved = Musikmu tidak bisa dipindahkan. Semuanya masih di folder lama.
+
+status-added-playlists = Ditambahkan ke { $count } playlist
+status-removed-playlists = Dihapus dari { $count } playlist
+status-playlists-updated = Playlist diperbarui
+status-speed-dial-pinned = Disematkan ke Dengarkan lagi
+status-speed-dial-unpinned = Sematan dilepas dari Dengarkan lagi
+status-hidden-from-sidebar = Disembunyikan dari bilah samping. Tampilkan lagi dari menunya di Koleksi › Playlist.
+status-upload-premium = lagu yang diunggah untuk sekarang butuh YouTube Music Premium di aplikasi ini
+status-monthly-audience = { $count ->
+    [one] { $shown } pendengar bulanan
+   *[other] { $shown } pendengar bulanan
+}
+status-kept-cleaned-up = { $count } lagu dihapus karena keluar dari playlist yang disimpan
+status-settings-exported = Pengaturan diekspor
+status-settings-export-failed = Gagal mengekspor pengaturan: { $error }
+status-settings-imported = Pengaturan diimpor. Memulai ulang…
+status-settings-not-a-settings-file = Itu bukan berkas pengaturan dari aplikasi ini, atau berkasnya rusak. Tidak ada yang diubah.
+status-settings-from-newer-app = Pengaturan itu dari versi aplikasi yang lebih baru. Perbarui aplikasi dulu. Tidak ada yang diubah.
+status-settings-file-empty = Berkas pengaturan itu tidak berisi pengaturan apa pun. Tidak ada yang diubah.
+status-settings-file-unreadable = Berkas itu tidak bisa dibaca. Tidak ada yang diubah.
+status-settings-bad-value = Berkas pengaturan itu memuat nilai yang tidak bisa dipakai aplikasi untuk “{ $setting }”. Tidak ada yang diubah.

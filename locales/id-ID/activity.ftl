@@ -46,3 +46,7 @@ status-skipped-track = “{ $title }” dilewati: { $reason }
 status-track-failed = Tidak dapat memutar “{ $title }”: { $reason }
 status-track-from-device = “{ $title }” dilanjutkan dari perangkat Anda yang lain. Tekan putar untuk melanjutkan.
 status-track-disconnected = Koneksi terputus saat memutar “{ $title }”. Tekan putar untuk melanjutkan.
+
+status-playlist-exported = “{ $title }” diekspor
+status-export-repeated-page = YouTube Music mengirim halaman playlist yang sama dua kali, jadi playlist ini tidak diekspor. Coba lagi nanti.
+status-song-sound-forgotten = Suara { $count } lagu dilupakan

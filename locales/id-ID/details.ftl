@@ -38,3 +38,10 @@ backend-channel-not-saved = Tidak dapat menyimpan pilihan channel
 status-another-channel = channel lain
 audio-no-device = Tidak ada perangkat keluaran audio
 audio-seek-failed = Gagal melompat: { $error }
+
+login-menu-edit = Edit
+backend-tool-downloading = { $name } masih diunduh; coba lagi sebentar lagi
+backend-tool-failed = { $name } gagal diunduh
+backend-region = YouTube Music tidak tersedia di negara asal koneksi ini
+backend-bot-check = Google meminta koneksi ini membuktikan bahwa bukan bot, jadi YouTube Music belum mau menjawab aplikasi. Coba lagi nanti atau dari jaringan lain
+backend-cookie-no-sapisid = cookie ini tidak memuat cookie SAPISID, jadi bukan dari sesi yang sudah masuk; masuk lagi
