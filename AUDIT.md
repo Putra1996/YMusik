@@ -443,6 +443,13 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
   (`jam::is_video_id`), bukan dari teks bebas. Satu-satunya `raw_arg` adalah
   `explorer /select,"<path>"` (`src/downloads.rs:632`) dengan path dari folder unduhan aplikasi
   sendiri yang namanya sudah disanitasi (tidak mungkin memuat `"`).
+- **Penerjemah lirik** (`src/translate.rs`): baris lirik dikirim ke `unison.betterlyrics.org` dan,
+  untuk sisanya, dua endpoint `gtx` Google — jadi ini satu kelas privasi dengan T-9 (teks lirik
+  keluar dari komputer; tidak ada pengaturan untuk mematikannya selain mematikan terjemahan).
+  Sisi keamanannya bersih: nama berkas cache lewat `safe_name` (sama dengan sanitasi nama unduhan),
+  tulisannya `write_atomic`, tiap entri menyimpan `lines_hash` supaya terjemahan satu sumber tidak
+  disajikan untuk sumber lain dengan jumlah baris yang sama, dan folder `translations/` dipangkas
+  (25 MB / 28 hari) alih-alih tumbuh tanpa batas.
 - **Rute lirik** (`src/lyrics.rs`): base URL hanya dari konfigurasi (`YTM_LYRICS_SERVER`), `off`
   benar-benar mematikan, `YTM_LYRICS_DIRECT` hanya memilih fallback; respons proxy diperiksa status
   dan `x-cache` sebelum dipakai, dan kegagalan proxy memakai backoff (5 menit dengan fallback
@@ -513,8 +520,8 @@ Yang tersisa, berurutan menurut nilai:
 10. ~~**T-9**: catatan di README.~~ Selesai.
 11. ~~`src/open.rs`: target yang dibuka dari luar aplikasi.~~ Selesai (T-12). `src/link.rs`
     ternyata hanya *parser*: hanya `http`/`https`, host dari daftar tetap, id divalidasi, dan
-    tidak ada URL yang diteruskan ke pembuka/`Command` — jadi tidak ada yang perlu ditambal.
-    Sisa: `src/translate.rs`.
+    tidak ada URL yang diteruskan ke pembuka/`Command` — tidak ada yang perlu ditambal.
+    `src/translate.rs` juga selesai dibaca (§5.1): bersih, hanya catatan privasi yang sama dengan T-9.
 12. ~~Relay Jam tidak pernah dikompilasi di CI.~~ Job **Jam relay (worker)** ditambahkan:
     `cargo check --locked --target wasm32-unknown-unknown` untuk `server/` dan untuk
     `server/smoke/`. Uji asap end-to-end (`server/smoke`, butuh `wrangler dev`) masih manual.

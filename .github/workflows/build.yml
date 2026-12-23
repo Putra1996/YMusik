@@ -184,9 +184,27 @@ jobs:
       - name: Build the installer
         shell: bash
         run: |
+          set +e
           version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "/DAppVersion=$version" installer/ytm-rs.iss
+          # Chocolatey's shim on PATH, then where the package installs it, then the 64-bit path.
+          for candidate in iscc "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "/c/Program Files/Inno Setup 6/ISCC.exe"; do
+            if command -v "$candidate" >/dev/null 2>&1 || [ -x "$candidate" ]; then iscc_found="$candidate"; break; fi
+          done
+          if [ -z "$iscc_found" ]; then
+            echo "::error title=iscc::no ISCC.exe found; Program Files holds:"
+            ls -d "/c/Program Files"/*/ "/c/Program Files (x86)"/*/ 2>/dev/null | while IFS= read -r d; do echo "::error title=iscc::$d"; done
+            exit 1
+          fi
+          echo "using $iscc_found"
+          "$iscc_found" "/DAppVersion=$version" installer/ytm-rs.iss > iscc.log 2>&1
+          status=$?
+          cat iscc.log
+          if [ "$status" -ne 0 ]; then
+            # Anotasi bisa dibaca lewat API; log job tidak selalu bisa dari sandbox.
+            tail -25 iscc.log | while IFS= read -r line; do echo "::error title=iscc::$line"; done
+          fi
           ls -l installer/Output
+          exit "$status"
 
       - uses: actions/upload-artifact@v4
         with:
