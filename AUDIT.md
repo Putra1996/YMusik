@@ -689,10 +689,10 @@ upstream. Fork ini hanya menambal satu dependency dan menambah perkakas audit.
 
 ## 9. Bukti build (GitHub Actions)
 
-Run terbaru: **`51215182881`** (tag `v0.5.4`, commit `fb9c198`) — **success penuh**, job macOS
+Run terbaru: **`51390265439`** (tag `v0.5.5`, commit `1466687`) — **success penuh**, job macOS
 dilewati (bukan dibatalkan) dan **Attach to release** menerbitkan
-**https://github.com/Putra1996/YMusik/releases/tag/v0.5.4** dengan **lima** aset, termasuk
-`aeri-setup-0.5.4.exe` (16,7 MB) yang sekarang dibangun CI sendiri.
+**https://github.com/Putra1996/YMusik/releases/tag/v0.5.5** dengan **lima** aset, termasuk
+`aeri-setup-0.5.5.exe` (16,7 MB).
 
 | Job | Hasil | Isi |
 |-----|-------|-----|
@@ -723,6 +723,7 @@ Riwayat run yang membentuk hasil ini:
 | `51134171020` | `bcaff1f` (tag `v0.5.2`) | ✅ | run tag pertama yang hijau penuh (macOS dilewati, bukan dibatalkan) + **Attach to release** → `releases/tag/v0.5.2` |
 | `51203956303` | `0da17d7` (tag `v0.5.3`) | ✅ | terjemahan Indonesia lengkap (353 pesan) + rilis `v0.5.3`; test i18n lulus di Linux dan Windows |
 | `51215182881` | `fb9c198` (tag `v0.5.4`) | ✅ | pemasang Windows (`aeri-setup-0.5.4.exe`) ikut terbangun dan terbit; dua run sebelumnya gagal di langkah itu dan sebabnya tertulis di bawah |
+| `51390265439` | `1466687` (tag `v0.5.5`) | ✅ | rilis dengan pesan Jam 429/400 di aplikasi; Lima aset terbit dengan digest |
 | `51310149685` | `e245813` (branch) | ✅ | relay dengan `Limiter` dan `crypto.getRandomValues` lolos kompilasi wasm, test id native hijau, dan langkah Windows tetap membangun pemasang |
 | `51301886497` | `f923bdc` (branch, hanya dokumentasi) | ✅ | setelah §0, §5.2 dan tautan README diubah — membuktikan tulisan baru tidak menyentuh build; job Windows ikut hijau |
 
@@ -750,7 +751,8 @@ Dua run pertama `v0.5.4` gagal di langkah pemasang, dan sebabnya nyata:
    `::error title=iscc::` supaya kegagalan berikutnya terbaca tanpa membuka log job.
 
 Rilis yang ada: `v0.5.0` (audit), `v0.5.1` (updater menunjuk fork), `v0.5.2` (T-10 selesai),
-`v0.5.3` (antarmuka Indonesia lengkap), `v0.5.4` (**dipakai** — pemasang Windows). Mulai `v0.5.1`, aplikasi memperbarui dirinya
+`v0.5.3` (antarmuka Indonesia lengkap), `v0.5.4` (pemasang Windows), `v0.5.5` (**dipakai** —
+pesan Jam yang jelas saat relay penuh). Mulai `v0.5.1`, aplikasi memperbarui dirinya
 dari repo ini, jadi pemasangan berikutnya tidak perlu unduh manual lagi.
 
 Alternatif tanpa rilis: repo → **Actions** → **Build** → run terbaru → **Artifacts** (perlu akun,
