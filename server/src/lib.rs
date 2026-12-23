@@ -88,7 +88,6 @@ async fn joins_over_limit(env: &Env, ip: &str) -> bool {
 fn limiter_stub(env: &Env) -> Result<Stub> {
     env.durable_object("LIMITER")?.id_from_name("global")?.get_stub()
 }
-}
 
 /// Room-wide settings, kept in storage under "meta".
 #[derive(Serialize, Deserialize, Default)]
