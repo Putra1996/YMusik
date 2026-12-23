@@ -495,6 +495,37 @@ Supaya jelas bahwa audit ini tidak cuma mencari-cari kesalahan:
   dan `x-cache` sebelum dipakai, dan kegagalan proxy memakai backoff (5 menit dengan fallback
   langsung, 60 detik tanpa) alih-alih mengulang tiap lagu.
 
+### 5.2 `backend.rs` dan `ytm.rs`: pola berisiko, bukan baris-per-baris
+
+Dua berkas terbesar (9.092 + 6.600 baris) tidak dibaca kata per kata — itu pekerjaan berhari-hari
+dan hasilnya buruk untuk ditemukan. Yang dilakukan: seluruh pola yang bisa berbahaya dienumerasi,
+lalu tiap kemunculannya diperiksa.
+
+| Pola | Hasil di kedua berkas |
+|---|---|
+| `Command::new` (eksekusi program) | **0**. Semua 37 pemanggilan di `src/` ada di modul lain, dan semuanya sudah diperiksa di §5.1 — tidak ada shell |
+| `unsafe` | **0** |
+| `eval` / QuickJS | **0 di sini**; seluruh mesin JavaScript ada di `src/jsc.rs` (lihat di bawah) |
+| `serde_json::from_str::<…>().unwrap()` | hanya di `#[cfg(test)]` |
+| Tulis/hapus berkas | hanya di folder data/cache aplikasi; sapuan cache memakai penanda `OWN_LOCK` dan memeriksa nama folder sebelum menghapus, jadi folder milik orang lain tidak tersentuh (ada test untuk itu) |
+
+Yang justru paling berisiko di seluruh aplikasi adalah `src/jsc.rs`, dan itu sudah ada di depan
+mata sejak K-1:
+
+- Skrip **player YouTube** dijalankan di QuickJS (`preprocess`, `compile`), dengan batas waktu 60
+  detik (`JS_LIMIT`), tumpukan 64 MB, dan interrupt handler — skrip yang menggantung tidak bisa
+  mengunci aplikasi. Kode asing ini yang membuat RUSTSEC-2026-0709 relevan, bukan kode aplikasi.
+- Nama berkas solver dibuat dari `player_id()`: delapan digit heksadesimal yang diperiksa dulu
+  (`is_ascii_hexdigit`), jadi tidak mungkin keluar dari folder data.
+- Bytecode `.qbc` yang rusak atau basi tidak membuat aplikasi panik: `run_bytecode` gagal,
+  dicatat sebagai info, lalu solver dikompilasi ulang dari `.js`.
+- Sesi Google **tidak** disimpan sebagai JSON biasa: `src/vault.rs` memakai keyring OS, dan hanya
+  kalau keyring tidak ada, satu berkas dengan mode `0600` (diuji: `mode & 0o777 == 0o600`, dan
+  salinan lama dihapus setelah pindah). Tidak ada temuan di sini.
+
+Tidak ada perbaikan yang perlu dilakukan dari bagian ini; hasilnya dicatat supaya "sudah dibaca"
+bisa dibedakan dari "sudah dicari polanya".
+
 ---
 
 ## 6. Cakupan audit (jujur)
@@ -566,8 +597,9 @@ Yang tersisa, berurutan menurut nilai:
 12. ~~Relay Jam tidak pernah dikompilasi di CI.~~ Job **Jam relay (worker)** ditambahkan:
     `cargo check --locked --target wasm32-unknown-unknown` untuk `server/` dan untuk
     `server/smoke/`. Uji asap end-to-end (`server/smoke`, butuh `wrangler dev`) masih manual.
-13. Uji casting dengan perangkat Cast sungguhan (T-1), dan baca `backend.rs`/`ytm.rs`
-    baris-per-baris.
+13. Uji casting dengan perangkat Cast sungguhan (T-1) — tidak ada perangkatnya di sini.
+    `backend.rs`/`ytm.rs`: pola berisiko sudah dienumerasi dan diperiksa (§5.2); pembacaan
+    kata-per-kata 15.700 baris itu tidak dilakukan dan tidak dijanjikan di sini.
 
 ## 8. Perubahan pada repo ini
 
