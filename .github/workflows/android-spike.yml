@@ -11,6 +11,9 @@ on:
   push:
     paths:
       - .github/workflows/android-spike.yml
+      - Cargo.toml
+      - Cargo.lock
+      - src/**
 
 jobs:
   check:

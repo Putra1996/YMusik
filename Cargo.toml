@@ -118,6 +118,13 @@ x11rb = { version = "0.13.2", default-features = false, features = ["screensaver
 # distros don't have (#496). Nix builds set OPENSSL_NO_VENDOR to link its own.
 openssl = { version = "0.10", features = ["vendored"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+# native-tls uses OpenSSL on Android, and the NDK has no libssl to link against, so it is
+# built from source here (the spike in .github/workflows/android-spike.yml needs the NDK's
+# clang on CC/AR for that). Same crate and features as the Linux section, so the lockfile
+# does not change. Not a supported platform yet: see PLATFORMS.md.
+openssl = { version = "0.10", features = ["vendored"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # Sing through Core ML.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["coreml"] }
