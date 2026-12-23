@@ -14,12 +14,25 @@ and Node (for `npx`). Wrangler runs the build for you through `worker-build`.
 ```sh
 cd server
 npx wrangler login
+npx wrangler deploy --dry-run    # check the config and the build, touch nothing
 npx wrangler deploy
 ```
 
-The worker comes up at `https://ytm-rs-jam.<your-subdomain>.workers.dev`. The production deploy also
-answers at the custom domain `jam.aerimusic.app` (the `routes` entry in `wrangler.jsonc`), and
-the workers.dev address stays on for older app versions. A fork removes or changes that `routes` entry.
+The worker comes up at `https://ytm-rs-jam.<your-subdomain>.workers.dev`. Upstream's production
+deploy also answers at the custom domain `jam.aerimusic.app`, but that zone belongs to their
+account: from a fork, leave the `routes` entry in `wrangler.jsonc` commented out (it is by default
+here) or the deploy fails with "could not find zone". Uncomment it only if you own the domain.
+
+The app talks to `wss://jam.aerimusic.app` by default. To point it at your own relay without
+rebuilding, set the environment variable — handy for trying a deploy before switching everyone:
+
+```sh
+YTM_JAM_SERVER=wss://ytm-rs-jam.<your-subdomain>.workers.dev aeri
+```
+
+Migrations apply themselves on deploy (`v1`–`v3`; `v3` adds the `Limiter` class). Because the
+`Limiter` is new, a deploy that forgets it is still safe: a join whose limiter cannot be reached is
+let through and logged.
 
 ## Develop and test
 
