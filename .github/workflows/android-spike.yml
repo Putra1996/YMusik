@@ -4,11 +4,20 @@
 name: Android spike
 
 on:
+  # `workflow_dispatch` only works once a workflow is on the default branch, and this
+  # branch is not it. So it also runs when the spike file itself changes, which is the
+  # only thing that should ever touch it.
   workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/android-spike.yml
 
 jobs:
   check:
     runs-on: ubuntu-22.04
+    # A spike that reports what breaks must not redden every other run; the step's
+    # failure still shows up as annotations, which is what we read.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v5
 
