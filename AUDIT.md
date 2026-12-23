@@ -790,15 +790,20 @@ pemakaian besar: paket US$5/bulan, atau pindahkan relay ke VPS.
   mengompilasi untuk `aarch64-linux-android` dengan NDK r26d. Run `51324063449` gagal di
   `openssl-sys`; setelah OpenSSL dibangun dari sumber + `cargo-ndk` (`51369898674`) dan
   `rquickjs-sys` memakai `bindgen` untuk target android, rintangan berpindah ke `muda`/`tray-icon`
-  — tumpukan khusus desktop yang harus di-*cfg-gate*.
+  (`src/tray_android.rs`, `51379698485`) lalu ke `rfd` (`src/dialog.rs`). **Run `51403841280`:
+  `cargo ndk -t arm64-v8a check --locked` lulus** — tidak ada lagi rintangan kompilasi yang
+  diketahui untuk Android.
 - Karena sandbox ini tidak bisa menjalankan `cargo`, `Cargo.lock` yang berubah akibat fitur Android
   dibuat oleh workflow **Refresh lockfile** (`.github/workflows/lockfile.yml`) yang mengomit dan
   mem-push lockfile-nya sendiri (`permissions: contents: write`); commit bot `4f822c7` dan
   `93b2886` adalah hasilnya. Desktop tetap hijau di run `51371858795` dengan lockfile itu.
-- Penghalang yang lebih besar: `wry` (login), `keyring` (sesi), `yt-dlp` (unduhan — Android melarang
-  menjalankan biner unduhan), dan yang paling menentukan: **Foreground Service + MediaSession**,
-  karena tanpa itu Android membekukan proses saat layar mati dan musik berhenti. Itu fitur yang
-  belum ada sama sekali di repo, dan tidak bisa dibuktikan tanpa perangkat.
+- Yang belum ada, dan bukan soal kompilasi: **proyek Gradle** (manifest, `MainActivity`, `cdylib`)
+  supaya ada APK; `keyring` tidak dikompilasi untuk Android sehingga sesi hilang saat aplikasi
+  ditutup; `yt-dlp` tidak bisa dijalankan dari folder data (Android melarangnya sejak API 29);
+  `wry` butuh JNI + Gradle kalau login mau di dalam aplikasi; dan yang paling menentukan:
+  **Foreground Service + MediaSession**, karena tanpa itu Android membekukan proses saat layar mati
+  dan musik berhenti. Itu fitur yang belum ada sama sekali di repo, dan tidak bisa dibuktikan
+  tanpa perangkat.
 - Versi web bisa dipakai untuk *mengendalikan* sesi Jam, tetapi tidak untuk memutar audio YouTube:
   memisahkan audio dari video pada halaman pihak ketiga melanggar ketentuan YouTube, dan browser
   tidak menjamin audio tetap jalan saat layar mati.

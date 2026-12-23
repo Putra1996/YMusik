@@ -57,7 +57,12 @@ jobs:
           out=$(cargo ndk -t arm64-v8a check --locked 2>&1)
           status=$?
           printf '%s\n' "$out" | tail -60
-          printf '%s\n' "$out" | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' \
-            | grep -E '^(error(\[[A-Z0-9]+\])?:|  --> )' -A2 | head -10 \
-            | while IFS= read -r line; do echo "::error title=android::${line}"; done
+          if [ "$status" -eq 0 ]; then
+            # A passing check is the news we want to read six months from now.
+            echo "::notice title=android::cargo check lulus untuk aarch64-linux-android"
+          else
+            printf '%s\n' "$out" | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' \
+              | grep -E '^(error(\[[A-Z0-9]+\])?:|  --> )' -A2 | head -10 \
+              | while IFS= read -r line; do echo "::error title=android::${line}"; done
+          fi
           exit "$status"

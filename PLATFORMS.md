@@ -73,43 +73,52 @@ Dua langkah pertama sudah dikerjakan, dan hasilnya bergerak maju:
    mem-push `Cargo.lock` sendiri (`permissions: contents: write`). Commit bot `4f822c7` adalah
    hasilnya.
 
-**Rintangan yang tersisa sesudah dua langkah itu, terbaca dari anotasi run `51363591414`:**
-
-Keduanya sudah beres, dan rintangannya bergeser lagi:
+Rintangannya tidak ditebak: setiap spike yang gagal menuliskan anotasinya, dan rintangan berikutnya
+baru kelihatan setelah yang sebelumnya lewat.
 
 | Rintangan | Keadaan |
 |---|---|
 | `openssl-sys`: `make` gagal | **Lewat.** `cargo-ndk` (bukan variabel `CC`/`AR` buatan sendiri) yang mengurus toolchain OpenSSL. Run `51369898674`. |
 | `rquickjs-sys` tanpa binding android | **Lewat.** `rquickjs-sys` dibangun dengan fitur `bindgen` untuk target android saja (`Cargo.toml`), plus `clang`/`libclang-dev` di runner. Lockfile bertambah 93 baris — dibuat workflow **Refresh lockfile** (commit bot `93b2886`). |
 | `muda 0.21.2` (dari `tray-icon`): `unresolved import crate::platform_impl::PlatformIcon` | **Lewat.** `tray-icon` sekarang hanya untuk `cfg(all(not(linux), not(android)))`, dan `src/tray_android.rs` memberi modul `tray` bentuk API yang sama tanpa tray sama sekali (`Cmd`, `take()`, `Unsupported`, `Tray::new` yang menjawab "Android has no tray icon"). UI tidak perlu satu pun `cfg` baru. Desktop tetap hijau: run `51379698485`. |
-| `rfd 0.17.2`: `FileDialog: AsyncFilePickerDialogImpl` tidak terpenuhi | **Rintangan sekarang.** Dialog berkas tidak punya backend Android. Ada 12 pemakaian `rfd::` (pilih folder unduhan, impor tema/pengaturan, ekspor riwayat, unggah audio, ganti gambar, dialog pesan di `main.rs`), jadi ini butuh satu modul pembungkus (`src/dialog.rs`) dengan versi Android yang menjawab "tidak didukung" — bukan sekadar memindahkan dependensi. |
+| `rfd 0.17.2`: `FileDialog: AsyncFilePickerDialogImpl` tidak terpenuhi | **Lewat.** `src/dialog.rs` sekarang satu-satunya yang menyebut `rfd`: 12 pemanggil memakai `crate::dialog::FileDialog`/`MessageDialog`, dan versi Android-nya menjawab "tidak ada yang dipilih" sehingga jalur batal milik pemanggil yang berlaku. Setelah 12 pemakaian itu dipindah, ternyata `rfd` **sendiri** tetap gagal dibangun di Android (galatnya pindah ke dalam `rfd/src/file_dialog.rs`), jadi dependensinya juga dipersempit ke `[target.'cfg(not(target_os = "android"))'.dependencies]`. Run `51403841280`. |
 
-Sesudah itu, sisa daftar yang sama: `keyring` (tak ada backend Android), `ort` (Sing), dan yang
-paling menentukan, **Foreground Service untuk audio saat layar mati**.
+**Hasilnya: `cargo ndk -t arm64-v8a check --locked` untuk `aarch64-linux-android` sekarang lulus**
+(run `51403841280`, langkah "cargo check for Android" berakhir success — langkah itu mengembalikan
+exit code `cargo`, jadi success berarti exit 0). Anotasi yang tersisa di run itu hanya peringatan
+`dead_code` di `src/recognize`, yang memang hanya dipakai di Windows/macOS — bukan galat.
+
+Artinya tidak ada lagi rintangan **kompilasi** yang saya ketahui. Yang tersisa bukan soal `cfg`:
+aplikasinya belum punya proyek Gradle, dan bagian yang paling menentukan tidak bisa dibuktikan
+tanpa ponsel.
 
 Rintangan berikutnya, dari membaca kodenya:
 
 | Bagian | Keadaan sekarang | Yang harus ada di Android |
 |---|---|---|
-| Jendela & UI | `egui`/`eframe` + `winit` desktop | Proyek Gradle + `android-activity`; `eframe` mendukung Android, tetapi `tray-icon`, `souvlaki` (MPRIS), `single-instance` dan `awake` harus di-*cfg-gate* |
+| Jendela & UI | `egui`/`eframe` + `winit` desktop; kode Android sudah lolos `cargo check` | Proyek Gradle (manifest, `MainActivity`, `android-activity` sebagai `cdylib`, aset) supaya ada APK. Crate khusus desktop sudah di-gate; `souvlaki` dan `awake` ternyata tetap kompilasi, tetapi tidak melakukan apa-apa di Android |
 | Login & halaman web | `wry` (`src/login.rs`, `src/proxy.rs`, `src/turnstile.rs`) | wry punya backend Android, tetapi buildnya butuh JNI + Gradle; alternatifnya login lewat browser sistem |
-| Penyimpanan sesi | `keyring` (Windows/secret-service/Apple) | tidak ada backend Android; perlu Android Keystore lewat JNI |
+| Penyimpanan sesi | `keyring` (Windows/secret-service/Apple) | tidak dikompilasi untuk Android sama sekali, jadi sesi akan hilang setiap kali aplikasi ditutup sampai ada penyimpanan lewat Android Keystore (JNI) |
 | Unduhan & sebagian sumber | `yt-dlp` **diunduh lalu dijalankan** (`src/ytdlp.rs`) | Android melarang menjalankan biner unduhan dari folder data (sejak API 29). Artinya unduhan/offline harus ditulis ulang native, atau fitur itu hilang di Android |
 | Pemutaran | `innertube.rs` + `jsc.rs` (solver QuickJS) bisa langsung ke `googlevideo` | ini bagian yang **tidak** jadi penghalang: jalur tanpa yt-dlp sudah ada |
 | **Musik saat layar mati** | di desktop: `awake.rs` menahan mesin tetap bangun | **butuh Foreground Service + MediaSession + audio focus**. Tanpa itu Android membekukan proses dan musik berhenti. Belum ada satu baris pun untuk ini di repo |
 
-Kesimpulan: **versi Android yang benar-benar bisa dipakai (termasuk layar mati) adalah proyek
-berminggu-minggu, bukan satu setelan build.** Urutan yang masuk akal:
+Kesimpulan: **versi Android yang benar-benar bisa dipakai (termasuk layar mati) tetap proyek
+berminggu-minggu, tetapi bagian kompilasinya sudah selesai.** Urutan yang masuk akal:
 
-1. Ganti TLS ke `rustls`, buang OpenSSL (bermanfaat juga untuk desktop).
-2. `cfg`-gate crate khusus desktop, lalu buat spike bisa dikompilasi untuk Android.
+1. ~~Ganti TLS ke `rustls`~~ — **dibatalkan**, tidak perlu: OpenSSL dibangun dari sumber hanya untuk
+   Android, dan itu sudah terbukti di CI.
+2. ~~`cfg`-gate crate khusus desktop, lalu buat spike bisa dikompilasi untuk Android~~ — **selesai**:
+   `cargo ndk -t arm64-v8a check --locked` lulus (run `51403841280`).
 3. Proyek Gradle + `android-activity`; aplikasi tampil dan bisa login.
 4. Foreground Service + MediaSession (Kotlin kecil yang memanggil Rust lewat JNI) → musik jalan
    saat layar mati. Ini bagian yang paling menentukan, dan yang tidak bisa saya buktikan tanpa
    ponsel atau emulator.
 5. Ganti atau buang jalur `yt-dlp` (unduhan) untuk Android.
 
-Saya bisa mengerjakan langkah 1–2 di sini dengan bukti CI, karena keduanya soal kode dan build.
+Langkah 3 bisa saya tulis di sini (berkas Gradle, `MainActivity`, `cdylib`, workflow yang membangun
+APK debug), dan CI bisa membuktikan bahwa APK-nya **terbentuk**. Yang tidak bisa dibuktikan dari
+sini: apakah aplikasinya jalan, bisa login, dan memutar musik — itu butuh ponsel atau emulator.
 Langkah 3–5 butuh perangkat/emulator untuk dibuktikan, jadi hasilnya akan berupa kode yang belum
 terbukti — dan itu akan saya sebut apa adanya.
 
