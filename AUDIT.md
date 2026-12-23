@@ -784,8 +784,14 @@ pemakaian besar: paket US$5/bulan, atau pindahkan relay ke VPS.
 
 **Android dan web.**
 - Percobaan nyata: job **Android spike** (`.github/workflows/android-spike.yml`, hanya manual)
-  mengompilasi untuk `aarch64-linux-android` dengan NDK r26d. Run `51324063449` **gagal di
-  `openssl-sys`** — penghalang pertama, dan yang paling mudah dibereskan dengan pindah ke `rustls`.
+  mengompilasi untuk `aarch64-linux-android` dengan NDK r26d. Run `51324063449` gagal di
+  `openssl-sys`; setelah OpenSSL dibangun dari sumber + `cargo-ndk` (`51369898674`) dan
+  `rquickjs-sys` memakai `bindgen` untuk target android, rintangan berpindah ke `muda`/`tray-icon`
+  — tumpukan khusus desktop yang harus di-*cfg-gate*.
+- Karena sandbox ini tidak bisa menjalankan `cargo`, `Cargo.lock` yang berubah akibat fitur Android
+  dibuat oleh workflow **Refresh lockfile** (`.github/workflows/lockfile.yml`) yang mengomit dan
+  mem-push lockfile-nya sendiri (`permissions: contents: write`); commit bot `4f822c7` dan
+  `93b2886` adalah hasilnya. Desktop tetap hijau di run `51371858795` dengan lockfile itu.
 - Penghalang yang lebih besar: `wry` (login), `keyring` (sesi), `yt-dlp` (unduhan — Android melarang
   menjalankan biner unduhan), dan yang paling menentukan: **Foreground Service + MediaSession**,
   karena tanpa itu Android membekukan proses saat layar mati dan musik berhenti. Itu fitur yang
