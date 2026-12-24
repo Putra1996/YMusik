@@ -60,8 +60,11 @@ jobs:
             echo "::notice title=android::libytm_rs.so terbangun untuk arm64-v8a"
             ls -l android/app/src/main/jniLibs/arm64-v8a/
           else
+            # The end of the output, not the beginning: dead-code warnings come first and the
+            # reason it stopped (a linker error, usually) comes last.
             printf '%s\n' "$out" | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' \
-              | grep -E '^(error(\[[A-Z0-9]+\])?:|  --> )' -A2 | head -12 \
+              | grep -E '^(error|note|help|undefined reference)|undefined reference|collect2|(^| )ld[:.]|rust-lld|error: aborting' \
+              | tail -20 \
               | while IFS= read -r line; do echo "::error title=android::${line}"; done
           fi
           exit "$status"
