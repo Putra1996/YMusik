@@ -2,7 +2,8 @@
 //! `android/app/src/main/AndroidManifest.xml`) and calls `android_main` from its own thread;
 //! from there the app runs exactly as it does on desktop.
 //!
-//! Nothing here has been run on a device: the APK is built but not started. See PLATFORMS.md
+//! Android gets no accessibility here (eframe cannot build `accesskit` with a bare
+//! `NativeActivity`), and nothing here has been run on a device: the APK is built but not started. See PLATFORMS.md
 //! for what that leaves open — the app cannot keep playing with the screen off yet, because
 //! there is no Foreground Service, and there is no session storage, because `keyring` has no
 //! Android backend.
