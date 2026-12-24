@@ -51,11 +51,14 @@ jobs:
         env:
           CARGO_TERM_COLOR: never
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          # AAudio, which cpal links on Android, only exists from API 26 — the same minSdk the
+          # manifest declares. At cargo-ndk's default 21 the linker cannot find -laaudio.
+          CARGO_NDK_PLATFORM: "26"
         run: |
           set +e
-          # `-p 26`: AAudio (which cpal links on Android) only exists from API 26, the same
-          # minSdk the manifest declares; at cargo-ndk's default 21 the linker cannot find -laaudio.
-          out=$(cargo ndk -p 26 -t arm64-v8a -o android/app/src/main/jniLibs build --lib --locked 2>&1)
+          # `--link-libcxx-shared`: oboe (cpal's Android backend) is C++, so the APK needs
+          # libc++_shared.so next to the library.
+          out=$(cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --lib --locked --link-libcxx-shared 2>&1)
           status=$?
           printf '%s\n' "$out" | tail -30
           if [ "$status" -eq 0 ]; then
