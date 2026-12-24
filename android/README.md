@@ -36,7 +36,16 @@ Di GitHub, APK yang sama keluar sebagai artefak **aeri-android-debug-apk** pada 
 ## Yang sudah dibuktikan, dan yang belum
 
 **Sudah:** `cargo ndk -t arm64-v8a check --locked` lulus sejak run `51403841280`, dan APK debug
-terbentuk di workflow **Android APK** — di dalamnya ada `lib/arm64-v8a/libytm_rs.so`.
+terbentuk di workflow **Android APK** (run `51503646584`) — di dalamnya ada
+`lib/arm64-v8a/libytm_rs.so`, diperiksa langkah terakhir workflow itu.
+
+Tiga hal yang baru ketahuan saat membangun APK pertama:
+
+| Hal | Sebab dan jalan keluarnya |
+|---|---|
+| `error: could not compile eframe`: `accesskit` hanya boleh dengan `android-game-activity` | eframe menolak `accesskit` + `NativeActivity`, jadi daftar fitur eframe dipisah per target di `Cargo.toml`: desktop tetap dengan `accesskit`, Android tanpa. Akibatnya Android belum punya pembaca layar. |
+| `ld.lld: error: unable to find library -laaudio` | AAudio (dipakai cpal di Android) baru ada sejak API 26, sedangkan cargo-ndk bawaannya 21. Workflow menyetel `CARGO_NDK_PLATFORM=26`, sama dengan `minSdk`. |
+| `oboe` (backend audio cpal) berbahasa C++ | `cargo ndk … --link-libcxx-shared` supaya `libc++_shared.so` ikut masuk APK. |
 
 **Belum — dan ini bukan soal build:**
 

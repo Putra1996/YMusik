@@ -793,6 +793,11 @@ pemakaian besar: paket US$5/bulan, atau pindahkan relay ke VPS.
   (`src/tray_android.rs`, `51379698485`) lalu ke `rfd` (`src/dialog.rs`). **Run `51403841280`:
   `cargo ndk -t arm64-v8a check --locked` lulus** — tidak ada lagi rintangan kompilasi yang
   diketahui untuk Android.
+- **APK debug terbentuk** (run `51503646584`, workflow **Android APK**): aplikasi kini pustaka
+  (`src/app.rs`) dengan `android_main` di `src/android_entry.rs`, proyek Gradle di `android/`, dan
+  langkah terakhir workflow memeriksa bahwa `lib/arm64-v8a/libytm_rs.so` ada di dalam APK. Tiga
+  rintangan yang lewat di situ tercatat di PLATFORMS.md: `accesskit` (dimatikan untuk Android,
+  jadi belum ada pembaca layar), `-laaudio` (API 26), dan `libc++_shared` (oboe).
 - Karena sandbox ini tidak bisa menjalankan `cargo`, `Cargo.lock` yang berubah akibat fitur Android
   dibuat oleh workflow **Refresh lockfile** (`.github/workflows/lockfile.yml`) yang mengomit dan
   mem-push lockfile-nya sendiri (`permissions: contents: write`); commit bot `4f822c7` dan

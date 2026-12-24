@@ -62,8 +62,13 @@ jobs:
           status=$?
           printf '%s\n' "$out" | tail -30
           if [ "$status" -eq 0 ]; then
-            echo "::notice title=android::libytm_rs.so terbangun untuk arm64-v8a"
-            ls -l android/app/src/main/jniLibs/arm64-v8a/
+            # The debug build carries its symbols, which are most of the file: strip them, so
+            # the APK that comes out is one a phone can install without ceremony.
+            so=android/app/src/main/jniLibs/arm64-v8a/libytm_rs.so
+            ls -l "$so"
+            "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$so"
+            ls -l "$so"
+            echo "::notice title=android::libytm_rs.so terbangun untuk arm64-v8a, $(du -h "$so" | cut -f1) sesudah strip"
           else
             # The end of the output, not the beginning: dead-code warnings come first and the
             # reason it stopped (a linker error, usually) comes last.
@@ -74,7 +79,7 @@ jobs:
           fi
           exit "$status"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"

@@ -88,15 +88,29 @@ baru kelihatan setelah yang sebelumnya lewat.
 exit code `cargo`, jadi success berarti exit 0). Anotasi yang tersisa di run itu hanya peringatan
 `dead_code` di `src/recognize`, yang memang hanya dipakai di Windows/macOS — bukan galat.
 
-Artinya tidak ada lagi rintangan **kompilasi** yang saya ketahui. Yang tersisa bukan soal `cfg`:
-aplikasinya belum punya proyek Gradle, dan bagian yang paling menentukan tidak bisa dibuktikan
-tanpa ponsel.
+**Dan APK-nya sekarang benar-benar terbentuk.** Aplikasinya dijadikan pustaka (`src/app.rs` sebagai
+akar pustaka, biner desktop `src/main.rs` hanya memanggil `ytm_rs::run()`), sehingga kode yang sama
+bisa dibangun sebagai `cdylib` untuk Android dengan `android_main` di `src/android_entry.rs`. Proyek
+Gradle-nya ada di `android/`, dan workflow **Android APK** membangun `libytm_rs.so` dengan `cargo ndk`
+lalu membungkusnya. Run `51503646584`: langkah terakhir memeriksa isi APK-nya dan menemukan
+`lib/arm64-v8a/libytm_rs.so` di dalamnya.
+
+Tiga hal yang baru ketahuan saat itu, semuanya sudah diperbaiki dan dicatat:
+
+| Rintangan | Jalan keluarnya |
+|---|---|
+| `eframe`: `accesskit` hanya boleh dengan `android-game-activity` | Daftar fitur eframe dipisah per target: desktop tetap dengan `accesskit`, Android tanpa. **Akibatnya Android belum punya pembaca layar** — bukan kelalaian yang disembunyikan. |
+| `ld.lld: unable to find library -laaudio` | AAudio baru ada sejak API 26; `CARGO_NDK_PLATFORM=26` di workflow, sama dengan `minSdk` di manifest. |
+| `oboe` (backend audio cpal) berbahasa C++ | `cargo ndk … --link-libcxx-shared`, jadi `libc++_shared.so` ikut ke dalam APK. |
+
+Jadi tidak ada lagi rintangan **kompilasi maupun pembungkusan** yang saya ketahui. Yang tersisa
+adalah apakah aplikasinya *berjalan* — dan itu butuh ponsel atau emulator, bukan CI.
 
 Rintangan berikutnya, dari membaca kodenya:
 
 | Bagian | Keadaan sekarang | Yang harus ada di Android |
 |---|---|---|
-| Jendela & UI | `egui`/`eframe` + `winit` desktop; kode Android sudah lolos `cargo check` | Proyek Gradle (manifest, `MainActivity`, `android-activity` sebagai `cdylib`, aset) supaya ada APK. Crate khusus desktop sudah di-gate; `souvlaki` dan `awake` ternyata tetap kompilasi, tetapi tidak melakukan apa-apa di Android |
+| Jendela & UI | `egui`/`eframe` + `winit`; **APK debug sudah terbentuk** dan berisi `libytm_rs.so` | apakah jendelanya tampil dan bisa dipakai — itu belum diuji sama sekali. APK-nya juga `x86_64`-nya belum ada, jadi emulator di PC tidak bisa memasangnya (hanya arm64) |
 | Login & halaman web | `wry` (`src/login.rs`, `src/proxy.rs`, `src/turnstile.rs`) | wry punya backend Android, tetapi buildnya butuh JNI + Gradle; alternatifnya login lewat browser sistem |
 | Penyimpanan sesi | `keyring` (Windows/secret-service/Apple) | tidak dikompilasi untuk Android sama sekali, jadi sesi akan hilang setiap kali aplikasi ditutup sampai ada penyimpanan lewat Android Keystore (JNI) |
 | Unduhan & sebagian sumber | `yt-dlp` **diunduh lalu dijalankan** (`src/ytdlp.rs`) | Android melarang menjalankan biner unduhan dari folder data (sejak API 29). Artinya unduhan/offline harus ditulis ulang native, atau fitur itu hilang di Android |
@@ -110,15 +124,18 @@ berminggu-minggu, tetapi bagian kompilasinya sudah selesai.** Urutan yang masuk 
    Android, dan itu sudah terbukti di CI.
 2. ~~`cfg`-gate crate khusus desktop, lalu buat spike bisa dikompilasi untuk Android~~ — **selesai**:
    `cargo ndk -t arm64-v8a check --locked` lulus (run `51403841280`).
-3. Proyek Gradle + `android-activity`; aplikasi tampil dan bisa login.
+3. ~~Proyek Gradle + `android-activity`; APK terbentuk~~ — **selesai**: run `51503646584`.
+   Berikutnya: menjalankannya di perangkat (`adb install`), yang butuh ponsel arm64.
 4. Foreground Service + MediaSession (Kotlin kecil yang memanggil Rust lewat JNI) → musik jalan
    saat layar mati. Ini bagian yang paling menentukan, dan yang tidak bisa saya buktikan tanpa
    ponsel atau emulator.
 5. Ganti atau buang jalur `yt-dlp` (unduhan) untuk Android.
 
-Langkah 3 bisa saya tulis di sini (berkas Gradle, `MainActivity`, `cdylib`, workflow yang membangun
-APK debug), dan CI bisa membuktikan bahwa APK-nya **terbentuk**. Yang tidak bisa dibuktikan dari
-sini: apakah aplikasinya jalan, bisa login, dan memutar musik — itu butuh ponsel atau emulator.
+Yang sudah saya kerjakan dari sini berhenti di batas bukti: APK-nya **terbentuk**. Langkah 4
+(Foreground Service + MediaSession) adalah kode Kotlin/Java kecil yang memanggil Rust lewat JNI —
+bisa saya tulis, tetapi tanpa ponsel hasilnya tidak bisa diperiksa sama sekali, dan menyambungkannya
+ke audio yang belum pernah jalan di Android berarti menumpuk kode yang belum terbukti di atas kode
+yang belum terbukti. Karena itu saya berhenti di sini, bukan karena bagian itu mustahil.
 Langkah 3–5 butuh perangkat/emulator untuk dibuktikan, jadi hasilnya akan berupa kode yang belum
 terbukti — dan itu akan saya sebut apa adanya.
 
