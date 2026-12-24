@@ -19,11 +19,16 @@ const TICK: Duration = Duration::from_secs(2);
 pub fn inputs() -> Vec<String> {
     #[cfg(any(windows, target_os = "macos"))]
     {
-        use cpal::traits::{DeviceTrait, HostTrait};
-        cpal::default_host()
-            .input_devices()
-            .map(|devices| devices.filter_map(|device| device.name().ok()).collect())
-            .unwrap_or_default()
+        // Through rodio's cpal, which `audio.rs` already uses for the output devices, and the
+        // same `description()`: cpal 0.18 names a device that way, not with `name()`.
+        use rodio::cpal::traits::{DeviceTrait, HostTrait};
+        let Ok(devices) = rodio::cpal::default_host().input_devices() else { return Vec::new() };
+        devices
+            .filter_map(|device| {
+                let desc = device.description().ok()?;
+                Some(desc.extended().next().unwrap_or(desc.name()).to_owned())
+            })
+            .collect()
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
