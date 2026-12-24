@@ -552,14 +552,24 @@ fn init_logging() {
             builder.target(env_logger::Target::Pipe(Box::new(file)));
         }
     }
-    builder.init();
+    // `try_init`: Android runs `android_main` again when the activity is recreated, in the
+    // same process, and a second `init` panics ("Builder::init should not be called after
+    // logger initialized") — which is where the second run on a phone stopped. The first
+    // logger stays, which is the same one writing to the same file.
+    if builder.try_init().is_err() {
+        log::warn!("logging: a logger was already set; keeping the first one");
+    }
     // Panics in the log too: the default hook only writes to stderr, which an app opened
-    // from the menu doesn't have, and some panics end the app.
-    let default = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        log::error!("thread '{}' {info}", std::thread::current().name().unwrap_or("<unnamed>"));
-        default(info);
-    }));
+    // from the menu doesn't have, and some panics end the app. Once: a second run would
+    // otherwise chain the hook onto itself and print every panic twice.
+    static HOOK: std::sync::Once = std::sync::Once::new();
+    HOOK.call_once(|| {
+        let default = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            log::error!("thread '{}' {info}", std::thread::current().name().unwrap_or("<unnamed>"));
+            default(info);
+        }));
+    });
     #[cfg(windows)]
     log_native_crashes();
 }

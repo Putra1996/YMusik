@@ -15,6 +15,11 @@ use winit::platform::android::activity::AndroidApp;
 /// `android-activity` looks the symbol up by exactly this name.
 #[unsafe(no_mangle)]
 pub extern "C" fn android_main(app: AndroidApp) {
+    // Android calls this again when the activity is recreated, in the same process. The count
+    // says which run a log line belongs to.
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    eprintln!("android: android_main call #{call}");
     // Android has no `HOME` and `data_dir()` used to panic without one (the first run on a
     // phone died there): the activity's own storage is where everything goes instead.
     match app.internal_data_path() {
