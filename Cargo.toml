@@ -129,6 +129,10 @@ openssl = { version = "0.10", features = ["vendored"] }
 # Android has no screen-reader access yet. Android also has to name its activity backend.
 # Resolver 2 keeps these features off the desktop targets.
 eframe = { version = "0.37", default-features = false, features = ["glow", "wgpu_no_default_features", "default_fonts", "system_fonts", "links", "clipboard", "persistence", "wayland", "x11", "android-native-activity"] }
+# Android's entry point receives an `AndroidApp`, which winit re-exports from
+# `android-activity` — the same glue crate winit itself uses, so there is exactly one.
+# Desktop code never names winit: it goes through eframe (`cc.winit_window()`).
+winit = { path = "vendor/winit" }
 # QuickJS bindings are generated for the target instead of being taken from the crate's
 # prebuilt set, which has no aarch64-linux-android file. Needs libclang when building.
 # Resolver 2 keeps this feature (and the bindgen build) off the desktop targets.
