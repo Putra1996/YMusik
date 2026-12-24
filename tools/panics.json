@@ -9,6 +9,9 @@
  "src/airplay/pair.rs": {
   "expect": 3
  },
+ "src/app.rs": {
+  "expect": 2
+ },
  "src/appicon.rs": {
   "unwrap": 100
  },
@@ -66,9 +69,6 @@
  },
  "src/m4a.rs": {
   "unwrap": 40
- },
- "src/main.rs": {
-  "expect": 2
  },
  "src/model.rs": {
   "unwrap": 1
