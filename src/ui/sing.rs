@@ -158,7 +158,20 @@ fn controls(app: &mut App, ui: &mut Ui) {
         if app.jam.active() {
             text(ui, crate::tr!("sing-jam"), 12.5, theme::text_dim());
         }
+        if app.sing_level == 0 {
+            text(ui, crate::tr!("karaoke-instrumental"), 12.5, theme::text_dim());
+        }
         ui.horizontal(|ui| {
+            // The karaoke room in one click: the vocal all the way down, the song left playing.
+            let down = app.sing_level == 0;
+            let karaoke = ui.add_enabled_ui(!down, |ui| widgets::pill(ui, crate::tr!("karaoke"), None, false)).inner;
+            let karaoke = if down { karaoke.on_disabled_hover_text(crate::tr!("karaoke-on")) } else { karaoke.on_hover_text(crate::tr!("karaoke-tip")) };
+            if karaoke.clicked() {
+                app.sing_level = 0;
+                sing::set_level(0.0);
+                // And the words, which is the other half of what a karaoke room shows.
+                app.np_tab = super::NpTab::Lyrics;
+            }
             if widgets::pill(ui, crate::tr!("sing-turn-off"), None, false).clicked() {
                 sing::set_on(false);
             }
@@ -177,6 +190,15 @@ fn controls(app: &mut App, ui: &mut Ui) {
             if widgets::pill(ui, crate::tr!("sing-turn-on"), None, true).clicked() {
                 sing::set_level(app.sing_level as f32 / 100.0);
                 sing::set_on(true);
+            }
+            if widgets::pill(ui, crate::tr!("karaoke"), None, false)
+                .on_hover_text(crate::tr!("karaoke-tip"))
+                .clicked()
+            {
+                app.sing_level = 0;
+                sing::set_level(0.0);
+                sing::set_on(true);
+                app.np_tab = super::NpTab::Lyrics;
             }
         });
     }
