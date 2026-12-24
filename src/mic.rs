@@ -83,6 +83,7 @@ impl Watcher {
         let (tx, rx) = unbounded();
         let mut last = inputs();
         last.sort();
+        let base = last.clone();
         std::thread::spawn(move || {
             loop {
                 std::thread::sleep(TICK);
@@ -97,7 +98,7 @@ impl Watcher {
                 }
             }
         });
-        Some(Self { rx, base: last, mic: false })
+        Some(Self { rx, base, mic: false })
     }
 
     /// The latest change, if the list changed since the last call: whether a device is now
