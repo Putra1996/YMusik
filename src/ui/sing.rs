@@ -161,6 +161,22 @@ fn controls(app: &mut App, ui: &mut Ui) {
         if app.sing_level == 0 {
             text(ui, crate::tr!("karaoke-instrumental"), 12.5, theme::text_dim());
         }
+        // The mic-and-speaker does the amplifying, so the song has to go instrumental by
+        // itself when one is plugged in. Only where the devices can be watched (not Linux,
+        // which links no input API here).
+        if app.mic.is_some() {
+            let resp = super::pages::switch_row(
+                ui,
+                theme::icon::MIC_VOCAL,
+                &mut app.mic_karaoke,
+                crate::tr!("karaoke-auto"),
+                Some(crate::tr!("karaoke-auto-desc")),
+            );
+            // Turning it off gives the song back now rather than when the microphone leaves.
+            if resp.changed() && !app.mic_karaoke {
+                app.give_song_back();
+            }
+        }
         ui.horizontal(|ui| {
             // The karaoke room in one click: the vocal all the way down, the song left playing.
             let down = app.sing_level == 0;

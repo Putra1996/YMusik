@@ -60,6 +60,7 @@ mod macos;
 mod m4a;
 mod mp3;
 mod media;
+mod mic;
 mod model;
 mod node;
 mod notify;

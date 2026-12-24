@@ -1341,6 +1341,42 @@ impl App {
     /// Applies Settings › Playback › Find speakers on your network: on, speakers are looked
     /// for; off, they're forgotten, and ones playing hand the music back to Windows' default
     /// device.
+    /// What a microphone changed, undone: the level and whether Sing was on before it.
+    pub(super) fn give_song_back(&mut self) {
+        if let Some((level, on)) = self.mic_restore.take() {
+            self.sing_level = level;
+            crate::sing::set_level(level as f32 / 100.0);
+            crate::sing::set_on(on);
+        }
+    }
+
+    /// A microphone plugged in or unplugged, which is the karaoke case: the mic-and-speaker
+    /// device does the amplifying, so the app plays the instrumental and gives the song back
+    /// when the device leaves. What it was before is remembered and restored.
+    pub(super) fn poll_mic(&mut self) {
+        use crate::mic::{self, Action};
+        let Some(plugged) = self.mic.as_mut().and_then(mic::Watcher::poll) else { return };
+        let was = self.mic.as_ref().is_some_and(|w| w.mic);
+        if let Some(w) = self.mic.as_mut() {
+            w.mic = plugged;
+        }
+        match mic::decide(self.mic_karaoke, was, plugged, crate::sing::install::installed()) {
+            Action::Karaoke => {
+                self.mic_restore = Some((self.sing_level, crate::sing::on()));
+                self.sing_level = 0;
+                crate::sing::set_level(0.0);
+                crate::sing::set_on(true);
+                self.toast(crate::tr!("karaoke-mic-in"));
+            }
+            Action::GiveBack => {
+                self.give_song_back();
+                self.toast(crate::tr!("karaoke-mic-out"));
+            }
+            Action::NeedsModel => self.toast(crate::tr!("karaoke-mic-needs-model")),
+            Action::Nothing => {}
+        }
+    }
+
     pub(super) fn set_local_network(&mut self) {
         use crate::destination::{self, Destination};
         destination::set_allowed(self.local_network);

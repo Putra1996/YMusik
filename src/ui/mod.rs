@@ -998,6 +998,14 @@ pub struct App {
     song_sound: song_sound::SongSound,
     /// Sing's vocal level, in percent: how much of the singer is kept while Sing is on.
     sing_level: u8,
+    /// Karaoke by itself: a microphone plugged in turns the song into the instrumental, and
+    /// unplugging gives it back (`crate::mic`). On unless turned off in Sing's card.
+    mic_karaoke: bool,
+    /// The recording devices' watcher, and whether a microphone was plugged in at the last look.
+    mic: Option<crate::mic::Watcher>,
+    /// What Sing was before a microphone turned it down: the level and whether it was on, to
+    /// give back when the microphone leaves.
+    mic_restore: Option<(u8, bool)>,
     /// The next song starts because this one is ending: crossfade into it.
     handoff: bool,
     /// The sleep timer, when it's set (not saved).
@@ -1733,6 +1741,9 @@ impl App {
             reverb: 0,
             reverb_room: get("reverb_room").map(|v| crate::audio::reverb::RoomSize::from_key(&v)).unwrap_or_default(),
             sing_level: get("sing_level").and_then(|v| v.parse::<u8>().ok()).unwrap_or(sing::DEFAULT_LEVEL).min(100),
+            mic_karaoke: get("mic_karaoke").is_none_or(|v| v == "1"),
+            mic: crate::mic::Watcher::start(),
+            mic_restore: None,
             segments: None,
             heatmaps: HashMap::new(),
             likes: HashMap::new(),
@@ -2532,6 +2543,12 @@ impl eframe::App for App {
 
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         pace::frame(ctx);
+        self.poll_mic();
+        // The watcher reports from a thread, which cannot wake the UI: a frame every second
+        // or so is what notices a microphone plugged in mid-song.
+        if self.mic.is_some() {
+            ctx.request_repaint_after(Duration::from_secs(1));
+        }
         // Before anything is timed this frame: toasts and the recognize window expire here.
         theme::set_anim_speed(ctx, self.anim_speed);
         theme::set_rubber_band(ctx, self.rubber_band);
@@ -3543,6 +3560,7 @@ impl App {
         storage.set_string("keep_pitch", b(usual.tempo.keep_pitch));
         storage.set_string("reverb_room", usual.tempo.room.key().to_owned());
         storage.set_string("sing_level", self.sing_level.to_string());
+        storage.set_string("mic_karaoke", b(self.mic_karaoke));
         storage.set_string("sing_on", b(crate::sing::on()));
         storage.set_string("sing_model", crate::sing::current_model().id.to_owned());
         storage.set_string("show_roman", b(self.show_roman));
