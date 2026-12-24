@@ -29,6 +29,10 @@ cd android && gradle assembleDebug
 
 Pasang dengan `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
 
+Di GitHub, APK yang sama keluar sebagai artefak **aeri-android-debug-apk** pada run workflow
+**Android APK** (`.github/workflows/android-apk.yml`), dan langkah terakhirnya memeriksa bahwa
+`lib/arm64-v8a/libytm_rs.so` benar-benar ada di dalam APK.
+
 ## Yang sudah dibuktikan, dan yang belum
 
 **Sudah:** `cargo ndk -t arm64-v8a check --locked` lulus sejak run `51403841280`, dan APK debug
