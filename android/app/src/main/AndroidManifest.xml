@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Aplikasi tanpa kode Java/Kotlin: aktivitasnya adalah NativeActivity bawaan Android, yang
+  memuat pustaka Rust (libytm_rs.so, dibangun `cargo ndk`) dan memanggil android_main di
+  dalamnya. Karena itu tidak ada `implementation` AndroidX di build.gradle.kts.
+
+  Yang belum ada di sini, dan sengaja tidak diklaim: Foreground Service (musik saat layar
+  mati) dan penyimpanan sesi. Lihat PLATFORMS.md.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="Aeri"
+        android:extractNativeLibs="true"
+        android:hasCode="false">
+
+        <activity
+            android:name="android.app.NativeActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|density|navigation|touchscreen|fontScale"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="ytm_rs" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

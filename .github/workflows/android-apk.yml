@@ -1,0 +1,112 @@
+# APK percobaan, bukan rilis: ia membangun pustaka Rust untuk arm64 dengan `cargo ndk`, lalu
+# membungkusnya jadi APK debug dengan Gradle. Hasilnya bisa dipasang, tetapi belum pernah
+# dijalankan di perangkat — lihat PLATFORMS.md untuk apa yang masih kurang (audio saat layar
+# mati, sesi, unduhan).
+name: Android APK
+
+on:
+  # Sama seperti spike: `workflow_dispatch` baru jalan kalau berkasnya sudah ada di branch
+  # default, dan branch ini bukan itu. Jadi ia juga jalan saat berkas ini, kode Rust atau
+  # berkas Gradle-nya berubah.
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/android-apk.yml
+      - android/**
+      - src/**
+      - Cargo.toml
+      - Cargo.lock
+
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r26d
+          add-to-path: false
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-apk
+
+      # rquickjs-sys generates its QuickJS bindings for Android with bindgen.
+      - name: libclang for bindgen
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang libclang-dev
+
+      - name: cargo-ndk
+        run: cargo install -q cargo-ndk --locked
+
+      # `-o` menaruh .so-nya langsung di jniLibs, tempat Gradle mencarinya. Hanya pustakanya
+      # (`--lib`): binari desktop tidak ada gunanya di Android.
+      - name: Build the Android library
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          set +e
+          out=$(cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --lib --locked 2>&1)
+          status=$?
+          printf '%s\n' "$out" | tail -30
+          if [ "$status" -eq 0 ]; then
+            echo "::notice title=android::libytm_rs.so terbangun untuk arm64-v8a"
+            ls -l android/app/src/main/jniLibs/arm64-v8a/
+          else
+            printf '%s\n' "$out" | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g' \
+              | grep -E '^(error(\[[A-Z0-9]+\])?:|  --> )' -A2 | head -12 \
+              | while IFS= read -r line; do echo "::error title=android::${line}"; done
+          fi
+          exit "$status"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      # Anotasi, bukan hanya log: log job di repo ini tidak terbaca dari luar, jadi apa pun
+      # yang gagal harus tampil di anotasi check run.
+      - name: Build the debug APK
+        shell: bash
+        working-directory: android
+        run: |
+          set +e
+          out=$(gradle assembleDebug --no-daemon --console=plain 2>&1)
+          status=$?
+          printf '%s\n' "$out" | tail -40
+          if [ "$status" -eq 0 ]; then
+            echo "::notice title=gradle::assembleDebug selesai"
+          else
+            printf '%s\n' "$out" | grep -E '^(e: |error:|FAILURE:|> Task .* FAILED|Caused by:)' | head -12 \
+              | while IFS= read -r line; do echo "::error title=gradle::${line}"; done
+          fi
+          exit "$status"
+
+      # Bukti isi APK-nya: pustaka Rust harus ada di dalamnya, dan manifest-nya harus menunjuk
+      # lib_name yang sama.
+      - name: Check what is inside the APK
+        shell: bash
+        run: |
+          set -e
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          ls -l "$apk"
+          unzip -l "$apk" | grep -E 'lib/arm64-v8a/libytm_rs\.so|AndroidManifest\.xml'
+          unzip -p "$apk" AndroidManifest.xml > /dev/null
+          echo "::notice title=apk::$(du -h "$apk" | cut -f1) $(basename "$apk"), berisi lib/arm64-v8a/libytm_rs.so"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aeri-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

@@ -6,13 +6,20 @@ license = "GPL-3.0-only"
 repository = "https://github.com/grapedjuice/ytm-rs"
 description = "Native YouTube Music client"
 
+# The app is a library so the desktop binary (`src/main.rs`) and Android's `cdylib`
+# (`src/android_entry.rs`) build the same code once each; `lib` is what the binary links.
+[lib]
+name = "ytm_rs"
+path = "src/app.rs"
+crate-type = ["lib", "cdylib"]
+
 [dependencies]
 anyhow = "1.0.104"
 base64 = "0.22.1"
 bytes = "1.12.1"
 crossbeam-channel = "0.5.17"
 discord-rich-presence = "1.1.0"
-eframe = { version = "0.37", default-features = false, features = ["glow", "wgpu_no_default_features", "default_fonts", "system_fonts", "links", "clipboard", "accesskit", "persistence", "wayland", "x11", "android-game-activity"] }
+eframe = { version = "0.37", default-features = false, features = ["glow", "wgpu_no_default_features", "default_fonts", "system_fonts", "links", "clipboard", "accesskit", "persistence", "wayland", "x11", "android-native-activity"] }
 egui = { version = "0.37.0", features = ["monochrome_emoji_fonts"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
 egui_extras = { version = "0.37.0", default-features = false, features = ["image"] }

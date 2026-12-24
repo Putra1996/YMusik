@@ -1,0 +1,47 @@
+# Android
+
+Proyek Gradle kecil yang membungkus pustaka Rust menjadi APK. Isinya sengaja sesedikit mungkin:
+**tidak ada kode Java/Kotlin sama sekali**, karena aktivitasnya adalah `NativeActivity` bawaan
+Android. `NativeActivity` memuat `libytm_rs.so` (dibangun `cargo ndk`) lalu memanggil
+`android_main` di dalamnya.
+
+```
+android/
+  settings.gradle.kts      satu modul (:app)
+  build.gradle.kts         versi plugin Android (AGP 8.5.2)
+  gradle.properties
+  app/build.gradle.kts     compileSdk 34, minSdk 26, applicationId io.github.putra1996.aeri
+  app/src/main/AndroidManifest.xml
+  app/src/main/jniLibs/    diisi `cargo ndk -o` (tidak di-commit)
+```
+
+## Membangun APK
+
+Butuh JDK 17, Android SDK, NDK, `cargo-ndk`, dan `clang`/`libclang-dev` (untuk `rquickjs-sys`).
+Persis seperti yang dipasang `.github/workflows/android-apk.yml`:
+
+```sh
+export ANDROID_NDK_HOME=/path/ke/ndk/26.3.11579264
+cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --lib --locked
+cd android && gradle assembleDebug
+# hasil: app/build/outputs/apk/debug/app-debug.apk
+```
+
+Pasang dengan `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
+
+## Yang sudah dibuktikan, dan yang belum
+
+**Sudah:** `cargo ndk -t arm64-v8a check --locked` lulus sejak run `51403841280`, dan APK debug
+terbentuk di workflow **Android APK** — di dalamnya ada `lib/arm64-v8a/libytm_rs.so`.
+
+**Belum — dan ini bukan soal build:**
+
+| Hal | Akibatnya di Android |
+|---|---|
+| Belum pernah dijalankan di perangkat | semua yang di bawah ini belum terbukti, termasuk apakah jendelanya tampil |
+| Tidak ada Foreground Service + MediaSession | Android membekukan proses saat layar mati, jadi musik berhenti |
+| `keyring` tidak punya backend Android | sesi Google/Spotify hilang setiap aplikasi ditutup |
+| `yt-dlp` tidak bisa dijalankan dari folder data (sejak API 29) | unduhan/offline tidak jalan |
+| `wry` butuh JNI + Gradle | login di dalam aplikasi belum ada; sementara pakai browser sistem |
+
+Rinciannya, termasuk urutan yang masuk akal, ada di [PLATFORMS.md](../PLATFORMS.md).

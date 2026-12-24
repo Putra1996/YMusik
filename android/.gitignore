@@ -1,0 +1,6 @@
+# Dibuat Gradle.
+.gradle/
+build/
+local.properties
+# Dibuat `cargo ndk` (lihat .github/workflows/android-apk.yml); bukan berkas sumber.
+app/src/main/jniLibs/
