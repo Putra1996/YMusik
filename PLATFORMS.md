@@ -114,6 +114,7 @@ Rintangan berikutnya, dari membaca kodenya:
 | Login & halaman web | `wry` (`src/login.rs`, `src/proxy.rs`, `src/turnstile.rs`) | wry punya backend Android, tetapi buildnya butuh JNI + Gradle; alternatifnya login lewat browser sistem |
 | Penyimpanan sesi | `keyring` (Windows/secret-service/Apple) | tidak dikompilasi untuk Android, jadi `vault` jatuh ke berkas di folder data aplikasi. Sesi bertahan, tetapi tidak lewat Android Keystore — itu yang seharusnya dipakai kalau Android serius |
 | Unduhan & sebagian sumber | `yt-dlp` **diunduh lalu dijalankan** (`src/ytdlp.rs`) | Android melarang menjalankan biner unduhan dari folder data (sejak API 29). Artinya unduhan/offline harus ditulis ulang native, atau fitur itu hilang di Android |
+| Karaoke otomatis (mikrofon dicolok) | `src/mic.rs` membaca daftar alat rekam lewat `cpal`, hanya untuk Windows/macOS; tidak pernah membuka atau merekam apa pun | Android tidak memberi daftar alat lewat `cpal`, jadi ini perlu `AudioManager.getDevices()` lewat JNI. Sementara itu tombol **Karaoke** di kartu Sing tetap satu klik |
 | Pemutaran | `innertube.rs` + `jsc.rs` (solver QuickJS) bisa langsung ke `googlevideo` | ini bagian yang **tidak** jadi penghalang: jalur tanpa yt-dlp sudah ada |
 | **Musik saat layar mati** | di desktop: `awake.rs` menahan mesin tetap bangun | **butuh Foreground Service + MediaSession + audio focus**. Tanpa itu Android membekukan proses dan musik berhenti. Belum ada satu baris pun untuk ini di repo |
 
