@@ -4,6 +4,10 @@
 # mati, sesi, unduhan).
 name: Android APK
 
+# Rilis `android-debug` ditimpa tiap kali: itu butuh izin menulis isi repo.
+permissions:
+  contents: write
+
 on:
   # Sama seperti spike: `workflow_dispatch` baru jalan kalau berkasnya sudah ada di branch
   # default, dan branch ini bukan itu. Jadi ia juga jalan saat berkas ini, kode Rust atau
@@ -123,3 +127,25 @@ jobs:
           name: aeri-android-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      # Artefak butuh login GitHub untuk diunduh; aset rilis tidak. Jadi APK yang sama juga
+      # ditempel ke rilis `android-debug`, yang selalu ditimpa.
+      - name: Publish to the rolling pre-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          apk=aeri-android-arm64-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$apk"
+          sha256sum "$apk" > "$apk.sha256"
+          notes=.github/android-debug-notes.md
+          if gh release view android-debug > /dev/null 2>&1; then
+            gh release edit android-debug --notes-file "$notes" > /dev/null
+          else
+            gh release create android-debug --prerelease \
+              --title "Aeri untuk Android (debug, arm64)" --notes-file "$notes" > /dev/null
+          fi
+          gh release upload android-debug "$apk" "$apk.sha256" --clobber
+          echo "::notice title=apk::https://github.com/${GITHUB_REPOSITORY}/releases/download/android-debug/$apk"
+
