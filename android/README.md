@@ -31,7 +31,9 @@ Pasang dengan `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`
 
 Di GitHub, APK yang sama keluar sebagai artefak **aeri-android-debug-apk** pada run workflow
 **Android APK** (`.github/workflows/android-apk.yml`), dan langkah terakhirnya memeriksa bahwa
-`lib/arm64-v8a/libytm_rs.so` benar-benar ada di dalam APK.
+`lib/arm64-v8a/libytm_rs.so` benar-benar ada di dalam APK. Workflow itu juga menjalankan
+`llvm-strip` pada pustakanya sebelum dibungkus: build debug membawa simbol, dan tanpa strip APK-nya
+224 MB, sesudahnya 29 MB (run `51506417909`).
 
 ## Yang sudah dibuktikan, dan yang belum
 
