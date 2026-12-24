@@ -19,7 +19,6 @@ base64 = "0.22.1"
 bytes = "1.12.1"
 crossbeam-channel = "0.5.17"
 discord-rich-presence = "1.1.0"
-eframe = { version = "0.37", default-features = false, features = ["glow", "wgpu_no_default_features", "default_fonts", "system_fonts", "links", "clipboard", "accesskit", "persistence", "wayland", "x11", "android-native-activity"] }
 egui = { version = "0.37.0", features = ["monochrome_emoji_fonts"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
 egui_extras = { version = "0.37.0", default-features = false, features = ["image"] }
@@ -125,6 +124,11 @@ x11rb = { version = "0.13.2", default-features = false, features = ["screensaver
 openssl = { version = "0.10", features = ["vendored"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
+# The same list minus `accesskit`: eframe refuses to compile it with
+# `android-native-activity` (accesskit_winit has no support for a bare NativeActivity), so
+# Android has no screen-reader access yet. Android also has to name its activity backend.
+# Resolver 2 keeps these features off the desktop targets.
+eframe = { version = "0.37", default-features = false, features = ["glow", "wgpu_no_default_features", "default_fonts", "system_fonts", "links", "clipboard", "persistence", "wayland", "x11", "android-native-activity"] }
 # QuickJS bindings are generated for the target instead of being taken from the crate's
 # prebuilt set, which has no aarch64-linux-android file. Needs libclang when building.
 # Resolver 2 keeps this feature (and the bindgen build) off the desktop targets.
@@ -152,6 +156,10 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 tray-icon = "0.26.1"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
+# The window, the renderers and accessibility; the same list as the Android one below,
+# except `accesskit` (which `accesskit_winit` cannot do under `NativeActivity`) and the
+# activity backend, which Android has to name and the desktop has no use for.
+eframe = { version = "0.37", default-features = false, features = ["glow", "wgpu_no_default_features", "default_fonts", "system_fonts", "links", "clipboard", "accesskit", "persistence", "wayland", "x11"] }
 # The native file pickers and the startup message box (src/dialog.rs). rfd on Android
 # compiles its `impl FileDialog` against async dialog traits its platform module never
 # implements, so the crate itself does not build there; src/dialog.rs answers "nothing
