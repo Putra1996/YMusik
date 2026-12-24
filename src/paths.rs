@@ -15,6 +15,9 @@
 //! - Songs: `$XDG_MUSIC_DIR` from `~/.config/user-dirs.dirs` where there is one, else
 //!   `~/Music` — on Windows `%USERPROFILE%\Music`, where `FOLDERID_Music` points on a
 //!   normal install.
+//! - Android: no `HOME` exists there, so the activity's own storage
+//!   (`AndroidApp::internal_data_path()`, handed over by `android_main`) takes its place:
+//!   `<storage>/data` for the app's files and `<storage>/Music` for songs.
 
 use std::path::{Path, PathBuf};
 
@@ -29,11 +32,36 @@ pub fn data_dir() -> Option<PathBuf> {
     {
         Some(home()?.join("Library/Application Support").join(APP))
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    {
+        Some(android_base().join("data"))
+    }
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     {
         let home = home()?;
         Some(data_in(&home, env_dir("XDG_DATA_HOME").as_deref()))
     }
+}
+
+/// Where Android keeps this app's own storage, set once by `android_main` before anything
+/// reads a path. Android has no `HOME`, so this is what stands in for it.
+#[cfg(target_os = "android")]
+static ANDROID_BASE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Point the app's folders at Android's internal storage. Called once, first thing.
+#[cfg(target_os = "android")]
+pub fn set_android_base(dir: PathBuf) {
+    let _ = ANDROID_BASE.set(dir);
+}
+
+/// The storage path Android reported. The fallback is for a device that reports none at all:
+/// writing somewhere private beats crashing, and the log line says it happened.
+#[cfg(target_os = "android")]
+fn android_base() -> PathBuf {
+    ANDROID_BASE.get().cloned().unwrap_or_else(|| {
+        log::warn!("android: no internal storage path from the activity; using /data/local/tmp");
+        PathBuf::from("/data/local/tmp/ytm-rs")
+    })
 }
 
 /// The signed-in user's home directory.
@@ -56,7 +84,13 @@ pub fn audio_dir() -> Option<PathBuf> {
     {
         Some(home()?.join("Music"))
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    {
+        // App-private, so no storage permission is needed; downloads are not supported here
+        // anyway (see PLATFORMS.md), this only keeps the default folder sane.
+        Some(android_base().join("Music"))
+    }
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     {
         let home = home()?;
         let config = env_dir("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));

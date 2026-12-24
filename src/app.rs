@@ -180,6 +180,10 @@ fn start(android_app: Option<AndroidAppHandle>) -> eframe::Result {
         return Ok(());
     }
     init_logging();
+    // Android has no console: these lines are what logcat carries when it stops somewhere
+    // below, so a report says where it got to instead of only where it died.
+    #[cfg(target_os = "android")]
+    log::info!("android: starting; data dir {}", data_dir().display());
     settle_window_system();
     trim_heap_periodically();
     update::clean_portable();
@@ -250,6 +254,8 @@ fn start(android_app: Option<AndroidAppHandle>) -> eframe::Result {
     };
     let options = with_android_app(options, android_app);
 
+    #[cfg(target_os = "android")]
+    log::info!("android: handing over to eframe");
     // Set once the window and GPU context are up: a GL error after that (a failed
     // `swap_buffers` an hour in) isn't one at start-up and shouldn't switch renderers.
     let started = std::cell::Cell::new(false);

@@ -112,7 +112,7 @@ Rintangan berikutnya, dari membaca kodenya:
 |---|---|---|
 | Jendela & UI | `egui`/`eframe` + `winit`; **APK debug sudah terbentuk** dan berisi `libytm_rs.so` | apakah jendelanya tampil dan bisa dipakai — itu belum diuji sama sekali. APK-nya juga `x86_64`-nya belum ada, jadi emulator di PC tidak bisa memasangnya (hanya arm64) |
 | Login & halaman web | `wry` (`src/login.rs`, `src/proxy.rs`, `src/turnstile.rs`) | wry punya backend Android, tetapi buildnya butuh JNI + Gradle; alternatifnya login lewat browser sistem |
-| Penyimpanan sesi | `keyring` (Windows/secret-service/Apple) | tidak dikompilasi untuk Android sama sekali, jadi sesi akan hilang setiap kali aplikasi ditutup sampai ada penyimpanan lewat Android Keystore (JNI) |
+| Penyimpanan sesi | `keyring` (Windows/secret-service/Apple) | tidak dikompilasi untuk Android, jadi `vault` jatuh ke berkas di folder data aplikasi. Sesi bertahan, tetapi tidak lewat Android Keystore — itu yang seharusnya dipakai kalau Android serius |
 | Unduhan & sebagian sumber | `yt-dlp` **diunduh lalu dijalankan** (`src/ytdlp.rs`) | Android melarang menjalankan biner unduhan dari folder data (sejak API 29). Artinya unduhan/offline harus ditulis ulang native, atau fitur itu hilang di Android |
 | Pemutaran | `innertube.rs` + `jsc.rs` (solver QuickJS) bisa langsung ke `googlevideo` | ini bagian yang **tidak** jadi penghalang: jalur tanpa yt-dlp sudah ada |
 | **Musik saat layar mati** | di desktop: `awake.rs` menahan mesin tetap bangun | **butuh Foreground Service + MediaSession + audio focus**. Tanpa itu Android membekukan proses dan musik berhenti. Belum ada satu baris pun untuk ini di repo |

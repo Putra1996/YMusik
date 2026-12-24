@@ -10,8 +10,10 @@ Java/Kotlin. Isinya `lib/arm64-v8a/libytm_rs.so`.
 
 ## Sebelum memasang, baca ini
 
-- **Belum pernah dijalankan di perangkat.** Yang dibuktikan CI cuma: pustakanya terbangun, APK
-  terbentuk, dan `libytm_rs.so` ada di dalamnya. Apakah jendelanya tampil — belum ada yang tahu.
+- **Sudah pernah dijalankan sekali di perangkat (24 Des 2026)**: `android_main` dipanggil, jadi
+  pustakanya termuat — lalu berhenti karena Android tidak punya `HOME` (`no home directory`,
+  `src/app.rs:714`). Itu sudah diperbaiki: folder aplikasi sekarang memakai penyimpanan internal
+  aktivitas. Apakah jendelanya sudah tampil sesudah perbaikan itu — belum ada yang tahu.
 - **Hanya arm64** (`arm64-v8a`). Ponsel 64-bit dari sekitar 2016 ke atas. Emulator x86_64 di PC
   tidak bisa memasangnya.
 - **Debug build**: ditandatangani kunci debug Android, jadi Android akan menganggapnya aplikasi
@@ -22,7 +24,7 @@ Java/Kotlin. Isinya `lib/arm64-v8a/libytm_rs.so`.
 | Hal | Akibatnya |
 |---|---|
 | Foreground Service + MediaSession | musik berhenti saat layar mati |
-| Penyimpanan sesi (`keyring` tak punya backend Android) | login hilang setiap aplikasi ditutup |
+| Penyimpanan sesi | `keyring` tidak dikompilasi di Android, jadi `vault` memakai berkas di folder data aplikasi: sesi bertahan, tetapi **tidak** di Android Keystore |
 | `yt-dlp` (dilarang dijalankan dari folder data sejak API 29) | unduhan/offline tidak jalan |
 | `accesskit` (eframe menolaknya dengan `NativeActivity`) | tidak ada pembaca layar |
 

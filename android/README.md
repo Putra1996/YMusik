@@ -53,9 +53,9 @@ Tiga hal yang baru ketahuan saat membangun APK pertama:
 
 | Hal | Akibatnya di Android |
 |---|---|
-| Belum pernah dijalankan di perangkat | semua yang di bawah ini belum terbukti, termasuk apakah jendelanya tampil |
+| Baru sekali dijalankan di perangkat (24 Des 2026) | `android_main` dipanggil dan pustakanya termuat; ia berhenti di `no home directory` — sebabnya sudah diperbaiki (folder aplikasi = penyimpanan internal aktivitas), tetapi apakah jendelanya tampil belum diketahui |
 | Tidak ada Foreground Service + MediaSession | Android membekukan proses saat layar mati, jadi musik berhenti |
-| `keyring` tidak punya backend Android | sesi Google/Spotify hilang setiap aplikasi ditutup |
+| `keyring` tidak punya backend Android | `vault` memakai berkas di folder data aplikasi: sesi bertahan, tetapi tidak di Android Keystore |
 | `yt-dlp` tidak bisa dijalankan dari folder data (sejak API 29) | unduhan/offline tidak jalan |
 | `wry` butuh JNI + Gradle | login di dalam aplikasi belum ada; sementara pakai browser sistem |
 

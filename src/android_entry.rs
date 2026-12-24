@@ -3,10 +3,11 @@
 //! from there the app runs exactly as it does on desktop.
 //!
 //! Android gets no accessibility here (eframe cannot build `accesskit` with a bare
-//! `NativeActivity`), and nothing here has been run on a device: the APK is built but not started. See PLATFORMS.md
-//! for what that leaves open — the app cannot keep playing with the screen off yet, because
-//! there is no Foreground Service, and there is no session storage, because `keyring` has no
-//! Android backend.
+//! `NativeActivity`). See PLATFORMS.md for what else is missing: no Foreground Service, so
+//! playback stops with the screen off, and no `keyring`, so a sign-in is lost when the app
+//! closes.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use winit::platform::android::activity::AndroidApp;
 
@@ -14,9 +15,23 @@ use winit::platform::android::activity::AndroidApp;
 /// `android-activity` looks the symbol up by exactly this name.
 #[unsafe(no_mangle)]
 pub extern "C" fn android_main(app: AndroidApp) {
-    if let Err(error) = crate::start(Some(app)) {
-        // No message box here yet; this line is what a device-side report would carry.
-        log::error!("failed to start: {error}");
-        log::logger().flush();
+    // Android has no `HOME` and `data_dir()` used to panic without one (the first run on a
+    // phone died there): the activity's own storage is where everything goes instead.
+    match app.internal_data_path() {
+        Some(dir) => {
+            crate::paths::set_android_base(dir.clone());
+            // Written before the logger exists, so straight to stderr — which logcat shows
+            // as RustStdoutStderr.
+            eprintln!("android: storage at {}", dir.display());
+        }
+        None => eprintln!("android: the activity reported no internal storage"),
+    }
+    // A panic that reaches this `extern "C"` boundary aborts the process with "panic in a
+    // function that cannot unwind" and nothing about what went wrong; catching it keeps the
+    // reason in logcat and lets the activity end in an orderly way.
+    match catch_unwind(AssertUnwindSafe(|| crate::start(Some(app)))) {
+        Ok(Ok(())) => eprintln!("android: the app returned"),
+        Ok(Err(error)) => eprintln!("android: failed to start: {error}"),
+        Err(_) => eprintln!("android: the app panicked while starting; the lines above say where"),
     }
 }
